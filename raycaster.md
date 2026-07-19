@@ -194,6 +194,14 @@ title: Secure Vault Breaker 3D
         document.getElementById('hud-terminals').innerText = (totalTerminals - hackedTerminals) + ' / ' + totalTerminals;
     }
 
+    /**
+     * Global keydown handler. Starts the run timer on the first keypress.
+     * Escape toggles the pause overlay from any non-terminal state.
+     * While EXPLORING: tracks held arrow keys, Space/Shift trigger wall
+     * placement or removal, and E opens the nearest unhacked terminal.
+     * While TERMINAL: Q closes the overlay; all other keys are forwarded
+     * to the active mini-game via its handleKey() method.
+     */
     document.addEventListener('keydown', function(e) {
         if (!timerStarted && !gameFinished && gameState === 'EXPLORING') {
             timerStarted = true;
@@ -217,6 +225,10 @@ title: Secure Vault Breaker 3D
         }
     });
 
+    /**
+     * Global keyup handler. Clears the held-key flag for any tracked key
+     * so movement and rotation stop as soon as the key is released.
+     */
     document.addEventListener('keyup', function(e) {
         if (keys.hasOwnProperty(e.code)) keys[e.code] = false;
     });
@@ -270,6 +282,13 @@ title: Secure Vault Breaker 3D
     let currentTerminal = null;
     let activeGame = null;
 
+    /**
+     * Opens the terminal overlay for the given terminal object. Sets game
+     * state to TERMINAL, picks a random mini-game from the registry, and
+     * calls that game's setup() with the terminal and the completeTerminalHack
+     * callback so the game can signal a successful hack.
+     * @param {{ code: number[], hacked: boolean }} terminalObj - The terminal to open.
+     */
     function openTerminal(terminalObj) {
         currentTerminal = terminalObj;
         gameState = 'TERMINAL';
@@ -291,6 +310,13 @@ title: Secure Vault Breaker 3D
         canvas.focus();
     }
 
+    /**
+     * Marks the current terminal as hacked, increments the hacked counter,
+     * and refreshes the HUD. If all terminals are now hacked, records the
+     * final time, appends a mission-accomplished log entry, and schedules
+     * the victory screen to appear after a short delay.
+     * @param {HTMLElement} logArea - The log area element inside the terminal overlay.
+     */
     function completeTerminalHack(logArea) {
         currentTerminal.hacked = true;
         hackedTerminals++;

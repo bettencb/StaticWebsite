@@ -11,6 +11,17 @@
     let exState = null;
     let _onComplete = null;
 
+    /**
+     * Initialises the data extraction game for a given terminal. Randomly
+     * places the player [P], data core [C], and drone [D] on the 5×5 grid,
+     * keeping them off the exit tile (4,4). The drone randomly picks a
+     * horizontal or vertical axis to patrol and a starting direction, clamped
+     * at the grid edges. Writes the dashboard, grid, and control buttons into
+     * the terminal overlay, then renders the initial board state.
+     * @param {{ code: number[], hacked: boolean }} terminalObj - The terminal being hacked.
+     * @param {function(HTMLElement): void} onComplete - Called with the log area element
+     *   when the player successfully extracts the data core and reaches the exit.
+     */
     function setupExtraction(terminalObj, onComplete) {
         _onComplete = onComplete;
         const EXIT_X = 4, EXIT_Y = 4;
@@ -80,6 +91,13 @@
         renderExtractionBoard();
     }
 
+    /**
+     * Redraws the full 5×5 extraction grid from the current exState. Each cell
+     * is assigned a CSS class based on its occupant: ec-player for [P],
+     * ec-drone for [D], ec-core for [C] (and [P+C] once the core is held),
+     * ec-exit for [X], ec-overlap for a player/drone collision, or ec-empty.
+     * Also refreshes the turns-remaining counter in the dashboard.
+     */
     function renderExtractionBoard() {
         if (!exState) return;
         const grid = document.getElementById('ext-grid');
@@ -118,6 +136,16 @@
         document.getElementById('term-attempts').innerText = exState.turnsLeft;
     }
 
+    /**
+     * Global handler called by the directional buttons and arrow keys. Moves
+     * the player one step in the given direction, then advances the drone one
+     * step along its locked axis (horizontal or vertical), bouncing at grid
+     * edges. Checks for drone interception, exit conditions (with and without
+     * the core), and turn-limit expiry after each move. Calls onComplete on a
+     * successful extraction.
+     * @param {number} dx - Column delta: -1 (left), 0, or 1 (right).
+     * @param {number} dy - Row delta: -1 (up), 0, or 1 (down).
+     */
     window.handleExtractionMove = function(dx, dy) {
         if (!exState || exState.gameOver) return;
         const logArea = document.getElementById('logArea');
@@ -207,6 +235,13 @@
 
     TerminalGames.register('extraction', {
         setup: setupExtraction,
+        /**
+         * Handles keypresses while the extraction terminal is open.
+         * Arrow keys move the player and advance the drone; default scroll
+         * behaviour is suppressed so the page does not jump.
+         * @param {string} code - KeyboardEvent.code value.
+         * @param {KeyboardEvent} event - The original keyboard event.
+         */
         handleKey: function(code, event) {
             if (code === 'ArrowUp')    { event.preventDefault(); handleExtractionMove(0, -1); }
             if (code === 'ArrowDown')  { event.preventDefault(); handleExtractionMove(0, 1); }

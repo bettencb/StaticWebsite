@@ -13,6 +13,14 @@
     let _currentTerminal = null;
     let _onComplete = null;
 
+    /**
+     * Initialises the codebreaker game for a given terminal. Resets attempt
+     * count and game-over flag, writes the dashboard and input UI into the
+     * terminal overlay, and focuses the guess input.
+     * @param {{ code: number[], hacked: boolean }} terminalObj - The terminal being hacked.
+     * @param {function(HTMLElement): void} onComplete - Called with the log area element
+     *   when the player cracks the code successfully.
+     */
     function setupCodebreaker(terminalObj, onComplete) {
         _currentTerminal = terminalObj;
         _onComplete = onComplete;
@@ -36,6 +44,13 @@
         setTimeout(function() { document.getElementById('guessInput').focus(); }, 50);
     }
 
+    /**
+     * Global handler called by the HACK button and the Enter key. Reads the
+     * current value of the guess input, validates it, runs Wordle-style
+     * positional feedback (🟢 exact / 🟡 wrong place / 🔴 wrong), and either
+     * calls onComplete on a perfect match or reports lockout at 0 attempts.
+     * Typing "help" instead of a code displays in-terminal instructions.
+     */
     window.submitCodebreaker = function() {
         if (isGameOver || !_currentTerminal) return;
 
@@ -116,6 +131,12 @@
 
     TerminalGames.register('codebreaker', {
         setup: setupCodebreaker,
+        /**
+         * Handles keypresses while the codebreaker terminal is open.
+         * Submits the current guess when Enter is pressed.
+         * @param {string} code - KeyboardEvent.code value.
+         * @param {KeyboardEvent} event - The original keyboard event.
+         */
         handleKey: function(code, event) {
             if (code === 'Enter') submitCodebreaker();
         }

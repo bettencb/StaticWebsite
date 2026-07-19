@@ -20,10 +20,21 @@
 window.TerminalGames = {
     _registry: {},
 
+    /**
+     * Registers a mini-game so the raycaster can pick it when a terminal is opened.
+     * @param {string} id - Unique identifier for the game (e.g. 'codebreaker').
+     * @param {{ setup: function, handleKey: function }} game - The game object.
+     *   game.setup(terminalObj, onComplete) — initialises the game UI and state.
+     *   game.handleKey(code, event)         — handles keypresses while the terminal is open.
+     */
     register: function(id, game) {
         this._registry[id] = game;
     },
 
+    /**
+     * Returns a randomly selected registered game object, or null if none are registered.
+     * @returns {{ setup: function, handleKey: function }|null}
+     */
     pick: function() {
         const ids = Object.keys(this._registry);
         if (!ids.length) return null;
