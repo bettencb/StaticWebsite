@@ -84,6 +84,7 @@ title: Secure Vault Breaker 3D
 
 <script src="{{ '/assets/js/game-help.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/terminal-registry.js' | relative_url }}"></script>
+<script src="{{ '/assets/js/game-map.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/game-codebreaker.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/game-extraction.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/game-siege.js' | relative_url }}"></script>
@@ -100,8 +101,8 @@ title: Secure Vault Breaker 3D
     const canvas = document.getElementById('game-canvas');
     const ctx = canvas.getContext('2d', { alpha: false });
   
+    const TILE = GameMap.TILE;
     const minimapCanvas = document.getElementById('minimap');
-    const mCtx = minimapCanvas.getContext('2d');
     const minimapZoom = 12;
   
     const screenWidth = 640;
@@ -122,7 +123,7 @@ title: Secure Vault Breaker 3D
   
     const mapWidth = 20;
     const mapHeight = 20;
-    let worldMap = [];
+    let worldMap = null;
     let terminals = {};
     let totalTerminals = 0;
     let hackedTerminals = 0;
@@ -181,38 +182,30 @@ title: Secure Vault Breaker 3D
     }
   
     /**
-     * Builds the 20x20 world map from scratch. The outer ring is always solid
-     * wall; interior cells are randomly walled at ~15% density. Then randomly
-     * places 1-4 terminals (map value 2) away from the player spawn, each
-     * assigned a freshly generated 4-digit secret code. Calls updateHUD() when done.
+     * Builds the 20x20 world map from scratch with the shared GameMap. The outer
+     * ring is always solid wall; interior cells are randomly walled at ~15%
+     * density. Then randomly places 1-4 terminals (tile TERMINAL, set into an
+     * existing wall) away from the player spawn, each assigned a freshly
+     * generated 4-digit secret code. Calls updateHUD() when done.
      */
     function initMap() {
-        for (let y = 0; y < mapHeight; y++) {
-            let row = [];
-            for (let x = 0; x < mapWidth; x++) {
-                if (x == 0 || x == mapWidth - 1 || y == 0 || y == mapHeight - 1) {
-                    row.push(1);
-                } else {
-                    row.push(Math.random() > 0.85 ? 1 : 0);
-                }
-            }
-            worldMap.push(row);
-        }
+        worldMap = new GameMap(mapWidth, mapHeight);
+        worldMap.fillBorder(TILE.WALL);
+        worldMap.scatter(TILE.WALL, 0.15, worldMap.interior());
   
-        worldMap[2][2] = 0; worldMap[2][3] = 0; worldMap[3][2] = 0;
+        worldMap.set(2, 2, TILE.FLOOR); worldMap.set(3, 2, TILE.FLOOR); worldMap.set(2, 3, TILE.FLOOR);
   
         totalTerminals = Math.floor(Math.random() * 4) + 1;
         let placed = 0;
         while(placed < totalTerminals) {
-            let tx = Math.floor(Math.random() * (mapWidth - 2)) + 1;
-            let ty = Math.floor(Math.random() * (mapHeight - 2)) + 1;
-            if (worldMap[ty][tx] === 1 && (tx > 4 || ty > 4)) {
-                worldMap[ty][tx] = 2;
-                let code = [];
-                for (let i = 0; i < 4; i++) code.push(Math.floor(Math.random() * 10));
-                terminals[tx + ',' + ty] = { x: tx, y: ty, hacked: false, code: code };
-                placed++;
-            }
+            let spot = worldMap.randomCell(function(x, y, tile) {
+                return tile === TILE.WALL && (x > 4 || y > 4);
+            }, worldMap.interior());
+            worldMap.set(spot.x, spot.y, TILE.TERMINAL);
+            let code = [];
+            for (let i = 0; i < 4; i++) code.push(Math.floor(Math.random() * 10));
+            terminals[spot.x + ',' + spot.y] = { x: spot.x, y: spot.y, hacked: false, code: code };
+            placed++;
         }
         updateHUD();
     }
@@ -277,24 +270,18 @@ title: Secure Vault Breaker 3D
   
     /**
      * Places or removes a wall at the tile the player is currently facing.
-     * Ignores border tiles and terminal tiles (value 2) to prevent map corruption.
-     * Also prevents the player from walling themselves into their own tile.
+     * The map itself refuses to touch border tiles and terminal tiles to prevent
+     * map corruption. Also prevents the player from walling themselves into their own tile.
      * @param {boolean} build - true to place a wall, false to remove one.
      */
     function editWorld(build) {
         let target = getFacedBlock();
-        if (target.x <= 0 || target.x >= mapWidth - 1 || target.y <= 0 || target.y >= mapHeight - 1) return;
-        if (worldMap[target.y][target.x] === 2) return;
         if (build) {
-            if (worldMap[target.y][target.x] === 0) {
-                if (Math.floor(player.x) !== target.x || Math.floor(player.y) !== target.y) {
-                    worldMap[target.y][target.x] = 1;
-                }
+            if (Math.floor(player.x) !== target.x || Math.floor(player.y) !== target.y) {
+                worldMap.placeWall(target.x, target.y);
             }
         } else {
-            if (worldMap[target.y][target.x] === 1) {
-                worldMap[target.y][target.x] = 0;
-            }
+            worldMap.removeWall(target.x, target.y);
         }
     }
   
@@ -304,7 +291,7 @@ title: Secure Vault Breaker 3D
      */
     function interact() {
         let target = getFacedBlock();
-        if (worldMap[target.y][target.x] === 2) {
+        if (worldMap.get(target.x, target.y) === TILE.TERMINAL) {
             let term = terminals[target.x + ',' + target.y];
             if (term && !term.hacked) openTerminal(term);
         }
@@ -417,7 +404,6 @@ title: Secure Vault Breaker 3D
         player.x = 2.5; player.y = 2.5;
         player.dirX = -1.0; player.dirY = 0.0;
         player.planeX = 0.0; player.planeY = 0.66;
-        worldMap = [];
         terminals = {};
         hackedTerminals = 0;
         timerStarted = false;
@@ -475,12 +461,12 @@ title: Secure Vault Breaker 3D
         let rotStep = player.rotSpeed * frameTime;
   
         if (keys.ArrowUp) {
-            if(worldMap[Math.floor(player.y)][Math.floor(player.x + player.dirX * moveStep)] === 0) player.x += player.dirX * moveStep;
-            if(worldMap[Math.floor(player.y + player.dirY * moveStep)][Math.floor(player.x)] === 0) player.y += player.dirY * moveStep;
+            if(worldMap.isFloor(Math.floor(player.x + player.dirX * moveStep), Math.floor(player.y))) player.x += player.dirX * moveStep;
+            if(worldMap.isFloor(Math.floor(player.x), Math.floor(player.y + player.dirY * moveStep))) player.y += player.dirY * moveStep;
         }
         if (keys.ArrowDown) {
-            if(worldMap[Math.floor(player.y)][Math.floor(player.x - player.dirX * moveStep)] === 0) player.x -= player.dirX * moveStep;
-            if(worldMap[Math.floor(player.y - player.dirY * moveStep)][Math.floor(player.x)] === 0) player.y -= player.dirY * moveStep;
+            if(worldMap.isFloor(Math.floor(player.x - player.dirX * moveStep), Math.floor(player.y))) player.x -= player.dirX * moveStep;
+            if(worldMap.isFloor(Math.floor(player.x), Math.floor(player.y - player.dirY * moveStep))) player.y -= player.dirY * moveStep;
         }
         if (keys.ArrowRight) {
             let oldDirX = player.dirX;
@@ -538,7 +524,8 @@ title: Secure Vault Breaker 3D
             while (hit === 0) {
                 if (sideDistX < sideDistY) { sideDistX += deltaDistX; mapX += stepX; side = 0; }
                 else                       { sideDistY += deltaDistY; mapY += stepY; side = 1; }
-                if (worldMap[mapY][mapX] > 0) hit = worldMap[mapY][mapX];
+                const tileHit = worldMap.get(mapX, mapY);
+                if (tileHit > TILE.FLOOR) hit = tileHit;
             }
   
             if (side === 0) perpWallDist = (sideDistX - deltaDistX);
@@ -551,9 +538,9 @@ title: Secure Vault Breaker 3D
             if(drawEnd >= screenHeight) drawEnd = screenHeight - 1;
   
             let texCanvas;
-            if (hit === 1) {
+            if (hit === TILE.WALL) {
                 texCanvas = textures.wall;
-            } else if (hit === 2) {
+            } else if (hit === TILE.TERMINAL) {
                 let term = terminals[mapX + ',' + mapY];
                 texCanvas = (term && term.hacked) ? textures.terminalHacked : textures.terminalActive;
             }
@@ -580,7 +567,7 @@ title: Secure Vault Breaker 3D
         if (gameState === 'EXPLORING') {
             let target = getFacedBlock();
             let prompt = document.getElementById('interaction-prompt');
-            if (target.x >= 0 && target.x < mapWidth && target.y >= 0 && target.y < mapHeight && worldMap[target.y][target.x] === 2) {
+            if (worldMap.get(target.x, target.y) === TILE.TERMINAL) {
                 let term = terminals[target.x + ',' + target.y];
                 if (term.hacked) {
                     prompt.innerText = "TERMINAL HACKED";
@@ -599,48 +586,20 @@ title: Secure Vault Breaker 3D
     }
   
     /**
-     * Draws the player-centred minimap onto the minimap canvas. The map scrolls
-     * with the player; only tiles within a computed range are drawn. A green dot
-     * marks the player's position and a short line indicates their facing direction.
-     * The canvas is rotated so that "up" on the minimap matches the world's Y axis.
+     * Draws the player-centred minimap onto the minimap canvas through the shared
+     * GameMap renderer, so it uses the same tile look as every other map. The map
+     * scrolls with the player; a glowing dot marks the player's position and a
+     * short line indicates their facing direction. World +Y is drawn upwards so
+     * the minimap matches the direction the camera turns.
      */
     function drawMinimap() {
-        mCtx.clearRect(0, 0, minimapCanvas.width, minimapCanvas.height);
-        mCtx.save();
-        mCtx.translate(minimapCanvas.width / 2, minimapCanvas.height / 2);
-        mCtx.fillStyle = '#777';
-  
-        let range = Math.ceil((minimapCanvas.width / 2) / minimapZoom) + 1;
-        let startX = Math.floor(player.x) - range;
-        let endX = Math.floor(player.x) + range;
-        let startY = Math.floor(player.y) - range;
-        let endY = Math.floor(player.y) + range;
-  
-        for (let y = startY; y <= endY; y++) {
-            for (let x = startX; x <= endX; x++) {
-                if (y >= 0 && y < mapHeight && x >= 0 && x < mapWidth) {
-                    if (worldMap[y][x] > 0) {
-                        let drawX = (x - player.x) * minimapZoom;
-                        let drawY = -(y - player.y) * minimapZoom;
-                        mCtx.fillRect(drawX, drawY - minimapZoom, minimapZoom + 0.5, minimapZoom + 0.5);
-                    }
-                }
-            }
-        }
-  
-        mCtx.fillStyle = '#33ff33';
-        mCtx.beginPath();
-        mCtx.arc(0, 0, 4, 0, Math.PI * 2);
-        mCtx.fill();
-  
-        mCtx.strokeStyle = '#33ff33';
-        mCtx.lineWidth = 2;
-        mCtx.beginPath();
-        mCtx.moveTo(0, 0);
-        mCtx.lineTo(player.dirX * 10, -player.dirY * 10);
-        mCtx.stroke();
-  
-        mCtx.restore();
+        worldMap.renderMinimap(minimapCanvas, {
+            x: player.x,
+            y: player.y,
+            zoom: minimapZoom,
+            flipY: true,
+            markers: [{ kind: 'player', x: player.x, y: player.y, dirX: player.dirX, dirY: player.dirY }]
+        });
     }
   
     generateTextures();

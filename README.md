@@ -42,6 +42,31 @@ Hack every terminal on the map to win. Your total time is recorded — try to be
 - Open the browser DevTools console and type `help()` for the same info.
 - Use `Space` and `Shift` to reshape the maze to your advantage.
 
+## Shared Map System
+
+Every game that runs on a tile map — the raycaster world and its minimap, the Data Extraction board, and the Siege of the Spire battlefield — builds and draws its map through one shared module, `assets/js/game-map.js`, so all maps look the same. The palette is a single table at the top of that file; change a colour there and every map follows.
+
+A map owns terrain only (floor, wall, exit, base, ...). Each game keeps its own actors and describes what stands on every cell when the map is drawn:
+
+```js
+const map = new GameMap(5, 5);
+map.set(4, 4, GameMap.TILE.EXIT);
+map.renderGrid(document.getElementById('board'), function(x, y, tile) {
+    if (x === hero.x && y === hero.y) return { kind: 'player', label: 'P' };
+});
+```
+
+| API | Purpose |
+| --- | --- |
+| `new GameMap(width, height)` | Tile storage: `get`, `set`, `inBounds`, `isFloor`, `isBorder`, `clamp` |
+| `fillBorder`, `fill`, `scatter`, `randomCell` | Building blocks for generating a level |
+| `placeWall`, `removeWall` | Wall editing that never touches the border or special tiles |
+| `GameMap.manhattan`, `GameMap.chebyshev` | Grid distances for ranges and targeting |
+| `renderGrid(container, describe)` | DOM board for small, fully visible maps |
+| `renderMinimap(canvas, view)` | Scrolling canvas view for large maps |
+
+Load `game-map.js` before any script that uses it. It injects its own styles, so there is no stylesheet to link. The full list of cell options (`kind`, `label`, `accent`, `selected`, `target`, ...) is documented at the top of the file.
+
 ## Contact
 
 Questions, feedback, or just want to chat about the project?

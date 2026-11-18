@@ -8,51 +8,48 @@
  */
 
 (function() {
+    const TILE = GameMap.TILE;
     let exState = null;
+    let exMap = null;
     let _onComplete = null;
 
     /**
-     * Initialises the data extraction game for a given terminal. Randomly
-     * places the player [P], data core [C], and drone [D] on the 5×5 grid,
-     * keeping them off the exit tile (4,4). The drone randomly picks a
-     * horizontal or vertical axis to patrol and a starting direction, clamped
-     * at the grid edges. Writes the dashboard, grid, and control buttons into
-     * the terminal overlay, then renders the initial board state.
+     * Initialises the data extraction game for a given terminal. Builds the 5×5
+     * map (exit in the bottom-right corner), then randomly places the player [P],
+     * data core [C], and drone [D] on it, keeping them off the exit tile. The
+     * drone randomly picks a horizontal or vertical axis to patrol and a starting
+     * direction, clamped at the map edges. Writes the dashboard, grid mount, and
+     * control buttons into the terminal overlay, then renders the initial board.
      * @param {{ code: number[], hacked: boolean }} terminalObj - The terminal being hacked.
      * @param {function(HTMLElement): void} onComplete - Called with the log area element
      *   when the player successfully extracts the data core and reaches the exit.
      */
     function setupExtraction(terminalObj, onComplete) {
         _onComplete = onComplete;
-        const EXIT_X = 4, EXIT_Y = 4;
 
-        let px, py;
-        do {
-            px = Math.floor(Math.random() * 5);
-            py = Math.floor(Math.random() * 5);
-        } while (px === EXIT_X && py === EXIT_Y);
+        exMap = new GameMap(5, 5);
+        exMap.set(exMap.width - 1, exMap.height - 1, TILE.EXIT);
 
-        let cx, cy;
-        do {
-            cx = Math.floor(Math.random() * 5);
-            cy = Math.floor(Math.random() * 5);
-        } while ((cx === px && cy === py) || (cx === EXIT_X && cy === EXIT_Y));
-
-        let dx, dy;
-        do {
-            dx = Math.floor(Math.random() * 5);
-            dy = Math.floor(Math.random() * 5);
-        } while ((dx === px && dy === py) || (dx === cx && dy === cy) || (dx === EXIT_X && dy === EXIT_Y));
+        const p = exMap.randomCell(function(x, y, tile) {
+            return tile !== TILE.EXIT;
+        });
+        const c = exMap.randomCell(function(x, y, tile) {
+            return tile !== TILE.EXIT && !(x === p.x && y === p.y);
+        });
+        const d = exMap.randomCell(function(x, y, tile) {
+            return tile !== TILE.EXIT && !(x === p.x && y === p.y) && !(x === c.x && y === c.y);
+        });
+        const px = p.x, py = p.y, cx = c.x, cy = c.y, dx = d.x, dy = d.y;
 
         const daxis = Math.random() < 0.5 ? 'h' : 'v';
         let ddir;
         if (daxis === 'h') {
             if (dx === 0) ddir = 1;
-            else if (dx === 4) ddir = -1;
+            else if (dx === exMap.width - 1) ddir = -1;
             else ddir = Math.random() < 0.5 ? 1 : -1;
         } else {
             if (dy === 0) ddir = 1;
-            else if (dy === 4) ddir = -1;
+            else if (dy === exMap.height - 1) ddir = -1;
             else ddir = Math.random() < 0.5 ? 1 : -1;
         }
 
@@ -73,7 +70,7 @@
             '<div><strong>Drone [D]:</strong> ' + droneLabel + '</div>';
         document.getElementById('term-input-area').innerHTML =
             '<div id="ext-board-wrap" style="width:100%">' +
-                '<div class="ext-grid" id="ext-grid"></div>' +
+                '<div id="ext-grid"></div>' +
                 '<div class="ext-controls">' +
                     '<div></div>' +
                     '<button class="btn" onclick="handleExtractionMove(0,-1)">\u25B2</button>' +
@@ -92,47 +89,25 @@
     }
 
     /**
-     * Redraws the full 5×5 extraction grid from the current exState. Each cell
-     * is assigned a CSS class based on its occupant: ec-player for [P],
-     * ec-drone for [D], ec-core for [C] (and [P+C] once the core is held),
-     * ec-exit for [X], ec-overlap for a player/drone collision, or ec-empty.
-     * Also refreshes the turns-remaining counter in the dashboard.
+     * Redraws the extraction map through the shared GameMap renderer from the
+     * current exState. Each cell is dressed by its occupant: player for [P],
+     * enemy for [D], item for [C] (and [P+C] once the core is held), clash for a
+     * player/drone collision. The exit [X] and empty cells keep the map's default
+     * look. Also refreshes the turns-remaining counter in the dashboard.
      */
     function renderExtractionBoard() {
         if (!exState) return;
         const grid = document.getElementById('ext-grid');
         if (!grid) return;
-        grid.innerHTML = '';
-        for (let row = 0; row < 5; row++) {
-            for (let col = 0; col < 5; col++) {
-                const cell = document.createElement('div');
-                cell.className = 'ext-cell';
-                const isPlayer = (col === exState.px && row === exState.py);
-                const isDrone  = (col === exState.dx && row === exState.dy);
-                const isCore   = (!exState.hasCore && col === exState.cx && row === exState.cy);
-                const isExit   = (col === 4 && row === 4);
-                if (isPlayer && isDrone) {
-                    cell.classList.add('ec-overlap');
-                    cell.innerText = '!!';
-                } else if (isPlayer) {
-                    cell.classList.add(exState.hasCore ? 'ec-core' : 'ec-player');
-                    cell.innerText = exState.hasCore ? 'P+C' : 'P';
-                } else if (isDrone) {
-                    cell.classList.add('ec-drone');
-                    cell.innerText = 'D';
-                } else if (isCore) {
-                    cell.classList.add('ec-core');
-                    cell.innerText = 'C';
-                } else if (isExit) {
-                    cell.classList.add('ec-exit');
-                    cell.innerText = 'X';
-                } else {
-                    cell.classList.add('ec-empty');
-                    cell.innerText = '';
-                }
-                grid.appendChild(cell);
-            }
-        }
+        exMap.renderGrid(grid, function(col, row) {
+            const isPlayer = (col === exState.px && row === exState.py);
+            const isDrone  = (col === exState.dx && row === exState.dy);
+            const isCore   = (!exState.hasCore && col === exState.cx && row === exState.cy);
+            if (isPlayer && isDrone) return { kind: 'clash', label: '!!' };
+            if (isPlayer) return { kind: exState.hasCore ? 'item' : 'player', label: exState.hasCore ? 'P+C' : 'P' };
+            if (isDrone) return { kind: 'enemy', label: 'D' };
+            if (isCore) return { kind: 'item', label: 'C' };
+        });
         document.getElementById('term-attempts').innerText = exState.turnsLeft;
     }
 
@@ -152,7 +127,7 @@
         const newX = exState.px + dx;
         const newY = exState.py + dy;
 
-        if (newX < 0 || newX > 4 || newY < 0 || newY > 4) {
+        if (!exMap.inBounds(newX, newY)) {
             logArea.innerHTML += '<div class="log-entry" style="color:#ff3333;">[ERR] Out of bounds. Choose another direction.</div>';
             logArea.scrollTop = logArea.scrollHeight;
             return;
@@ -170,10 +145,10 @@
 
         if (exState.daxis === 'h') {
             exState.dx += exState.ddir;
-            if (exState.dx === 0 || exState.dx === 4) exState.ddir *= -1;
+            if (exState.dx === 0 || exState.dx === exMap.width - 1) exState.ddir *= -1;
         } else {
             exState.dy += exState.ddir;
-            if (exState.dy === 0 || exState.dy === 4) exState.ddir *= -1;
+            if (exState.dy === 0 || exState.dy === exMap.height - 1) exState.ddir *= -1;
         }
 
         if (exState.px === exState.dx && exState.py === exState.dy) {
@@ -189,7 +164,7 @@
             return;
         }
 
-        if (exState.px === 4 && exState.py === 4) {
+        if (exMap.get(exState.px, exState.py) === TILE.EXIT) {
             if (exState.hasCore) {
                 exState.gameOver = true;
                 renderExtractionBoard();

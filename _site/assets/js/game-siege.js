@@ -8,7 +8,9 @@
  */
 
 (function() {
+    const TILE = GameMap.TILE;
     let sState = null;
+    let sMap = null;
     let _onComplete = null;
     let _layoutObserver = null;
 
@@ -63,14 +65,16 @@
 
         const stanceOrder = STANCES.slice().sort(function() { return Math.random() - 0.5; });
 
+        // 5x5 battlefield; the bottom row is the Base the Golems are trying to reach
+        sMap = new GameMap(5, 5);
+        sMap.fill(TILE.BASE, { x: 0, y: sMap.height - 1, width: sMap.width, height: 1 });
+
         // Generate 2 distinct random positions in rows 0..2, cols 0..4
-        const g1x = Math.floor(Math.random() * 5);
-        const g1y = Math.floor(Math.random() * 3);
-        let g2x, g2y;
-        do {
-            g2x = Math.floor(Math.random() * 5);
-            g2y = Math.floor(Math.random() * 3);
-        } while (g2x === g1x && g2y === g1y);
+        const spawnZone = { x: 0, y: 0, width: sMap.width, height: 3 };
+        const g1 = sMap.randomCell(null, spawnZone);
+        const g2 = sMap.randomCell(function(x, y) {
+            return !(x === g1.x && y === g1.y);
+        }, spawnZone);
 
         sState = {
             turn: 1,
@@ -81,8 +85,8 @@
             stanceIdx: 0,
             stance: stanceOrder[0],
             golems: [
-                { id: 1, sym: 'G1', x: g1x, y: g1y, hp: 30, maxHp: 30, baseAtk: 8, alive: true },
-                { id: 2, sym: 'G2', x: g2x, y: g2y, hp: 30, maxHp: 30, baseAtk: 8, alive: true }
+                { id: 1, sym: 'G1', x: g1.x, y: g1.y, hp: 30, maxHp: 30, baseAtk: 8, alive: true },
+                { id: 2, sym: 'G2', x: g2.x, y: g2.y, hp: 30, maxHp: 30, baseAtk: 8, alive: true }
             ],
             units: {
                 knight: {
@@ -122,9 +126,9 @@
                     '<div id="siege-log" class="log-area" style="height:145px; overflow-y:auto; margin:0; padding:8px; background:#050805; border:1px solid #224422; font-size:12px;"></div>' +
                 '</div>' +
 
-                // RIGHT COLUMN: 5x5 Grid + D-Pad & Action Buttons
+                // RIGHT COLUMN: 5x5 Map + D-Pad & Action Buttons
                 '<div id="siege-right-pane" style="flex:0 0 auto; display:flex; flex-direction:column; gap:10px; align-items:center; justify-content:center;">' +
-                    '<div class="ext-grid" id="siege-grid" style="margin:0;"></div>' +
+                    '<div id="siege-grid" style="margin:0;"></div>' +
                     '<div class="ext-controls" style="margin:2px 0;">' +
                         '<div></div>' +
                         '<button class="btn siege-ctrl" onclick="handleSiegeMove(0,-1)">\u25B2</button>' +
@@ -167,13 +171,11 @@
      */
     function canUnitHit(unit, tx, ty) {
         if (!unit || !unit.alive) return false;
-        const dx = Math.abs(unit.x - tx);
-        const dy = Math.abs(unit.y - ty);
-        if (dx === 0 && dy === 0) return false;
+        if (unit.x === tx && unit.y === ty) return false;
         if (unit.key === 'mage') {
-            return Math.max(dx, dy) <= unit.atkRange;
+            return GameMap.chebyshev(unit.x, unit.y, tx, ty) <= unit.atkRange;
         }
-        return (dx + dy) <= unit.atkRange;
+        return GameMap.manhattan(unit.x, unit.y, tx, ty) <= unit.atkRange;
     }
 
     /**
@@ -195,14 +197,14 @@
     function getGolemNextStep(g) {
         if (!g.alive) return null;
         if (sState.stance === 'CHARGING') {
-            return { x: g.x, y: Math.min(4, g.y + 2) };
+            return sMap.clamp(g.x, g.y + 2);
         }
         let nearest = null;
         let bestDist = 999;
         UNIT_ORDER.forEach(function(k) {
             const u = sState.units[k];
             if (u.alive) {
-                const d = Math.abs(g.x - u.x) + Math.abs(g.y - u.y);
+                const d = GameMap.manhattan(g.x, g.y, u.x, u.y);
                 if (d < bestDist) {
                     bestDist = d;
                     nearest = u;
@@ -215,14 +217,12 @@
             else if (nearest.x !== g.x) { dy = 0; dx = nearest.x > g.x ? 1 : -1; }
             else if (nearest.y < g.y) dy = -1;
         }
-        return {
-            x: Math.max(0, Math.min(4, g.x + dx)),
-            y: Math.max(0, Math.min(4, g.y + dy))
-        };
+        return sMap.clamp(g.x + dx, g.y + dy);
     }
 
     /**
-     * Refreshes the left status pane, unit selector buttons, 5x5 tactical grid, and action buttons.
+     * Refreshes the left status pane, unit selector buttons, 5x5 tactical map (drawn by the
+     * shared GameMap renderer), and action buttons.
      */
     function renderSiegeUI() {
         if (!sState) return;
@@ -281,95 +281,77 @@
             });
         }
 
-        // Render 5x5 Grid in Right Pane
+        // Render the tactical map in the Right Pane
         const gridEl = document.getElementById('siege-grid');
         if (gridEl) {
-            gridEl.innerHTML = '';
-
             const projectedSteps = [];
             sState.golems.forEach(function(g) {
                 const st = getGolemNextStep(g);
                 if (st) projectedSteps.push(st);
             });
 
-            for (let row = 0; row < 5; row++) {
-                for (let col = 0; col < 5; col++) {
-                    const cell = document.createElement('div');
-                    cell.className = 'ext-cell';
-                    cell.style.position = 'relative';
+            sMap.renderGrid(gridEl, function(col, row, tile) {
+                let golemHere = null;
+                sState.golems.forEach(function(g) {
+                    if (g.alive && g.x === col && g.y === row) golemHere = g;
+                });
 
-                    let golemHere = null;
-                    sState.golems.forEach(function(g) {
-                        if (g.alive && g.x === col && g.y === row) golemHere = g;
-                    });
+                let occupant = null;
+                UNIT_ORDER.forEach(function(k) {
+                    const u = sState.units[k];
+                    if (u.alive && u.x === col && u.y === row) occupant = u;
+                });
 
-                    let occupant = null;
-                    UNIT_ORDER.forEach(function(k) {
-                        const u = sState.units[k];
-                        if (u.alive && u.x === col && u.y === row) occupant = u;
-                    });
+                const inRange = canUnitHit(activeUnit, col, row);
+                const cell = {};
 
-                    const inRange = canUnitHit(activeUnit, col, row);
-
-                    if (golemHere) {
-                        cell.classList.add('ec-drone');
-                        cell.innerHTML = '<div style="line-height:1.1; font-size:11px;">' + golemHere.sym + '<br><span style="font-size:10px;">' + golemHere.hp + 'HP</span></div>';
-                        if (inRange && !sState.gameOver) {
-                            cell.style.outline = '2px solid #ffd700';
-                            cell.style.boxShadow = '0 0 10px #ffd700';
-                            cell.style.cursor = 'pointer';
-                            cell.title = 'Click to strike ' + golemHere.sym + '!';
-                            cell.onclick = (function(gid) {
-                                return function() { handleSiegeAttack(gid); };
-                            })(golemHere.id);
+                if (golemHere) {
+                    cell.kind = 'enemy';
+                    cell.label = golemHere.sym;
+                    cell.sub = golemHere.hp + 'HP';
+                    if (inRange && !sState.gameOver) {
+                        cell.target = true;
+                        cell.title = 'Click to strike ' + golemHere.sym + '!';
+                        cell.onClick = (function(gid) {
+                            return function() { handleSiegeAttack(gid); };
+                        })(golemHere.id);
+                    }
+                } else if (occupant) {
+                    cell.kind = 'unit';
+                    cell.accent = occupant.color;
+                    cell.selected = (occupant.key === sState.selectedUnit);
+                    cell.label = occupant.sym;
+                    cell.sub = '[' + occupant.hotkey + ']';
+                    cell.title = 'Click or press [' + occupant.hotkey + '] to select ' + occupant.name;
+                    cell.onClick = (function(uk) {
+                        return function() { selectSiegeUnit(uk); };
+                    })(occupant.key);
+                } else {
+                    // Empty cells keep the map's own look (plain floor, or the labelled Base row)
+                    const isProjected = projectedSteps.some(function(p) { return p.x === col && p.y === row; });
+                    if (tile === TILE.BASE) {
+                        if (isProjected) {
+                            cell.label = '\u26A0BASE';
+                            cell.danger = true;
                         }
-                    } else if (occupant) {
-                        const isSel = (occupant.key === sState.selectedUnit);
-                        cell.classList.add(isSel ? 'ec-core' : 'ec-player');
-                        cell.innerHTML = '<div style="line-height:1.05; font-size:12px;">' + occupant.sym + '<br><span style="font-size:9px;">[' + occupant.hotkey + ']</span></div>';
-                        cell.style.color = isSel ? '#000' : occupant.color;
-                        cell.style.borderColor = isSel ? '#ffd700' : occupant.color;
-                        if (isSel) {
-                            cell.style.backgroundColor = occupant.color;
-                            cell.style.boxShadow = '0 0 10px ' + occupant.color;
-                        } else {
-                            cell.style.backgroundColor = '#112211';
-                        }
-                        cell.style.cursor = 'pointer';
-                        cell.title = 'Click or press [' + occupant.hotkey + '] to select ' + occupant.name;
-                        cell.onclick = (function(uk) {
-                            return function() { selectSiegeUnit(uk); };
-                        })(occupant.key);
-                    } else {
-                        cell.classList.add('ec-empty');
-                        const isProjected = projectedSteps.some(function(p) { return p.x === col && p.y === row; });
-                        if (row === 4) {
-                            cell.innerText = isProjected ? '\u26A0BASE' : 'BASE';
-                            cell.style.fontSize = '9px';
-                            cell.style.color = isProjected ? '#ff4444' : '#336633';
-                        } else if (isProjected) {
-                            cell.innerText = '\u2193';
-                            cell.style.color = '#ff5555';
-                            cell.title = 'Golem projected move';
-                        }
-
-                        const isAdjMove = activeUnit && activeUnit.alive &&
-                            (Math.abs(activeUnit.x - col) + Math.abs(activeUnit.y - row) === 1);
-                        if (isAdjMove && !sState.gameOver) {
-                            cell.style.cursor = 'pointer';
-                            cell.onclick = (function(dx, dy) {
-                                return function() { handleSiegeMove(dx, dy); };
-                            })(col - activeUnit.x, row - activeUnit.y);
-                        }
+                    } else if (isProjected) {
+                        cell.label = '\u2193';
+                        cell.danger = true;
+                        cell.title = 'Golem projected move';
                     }
 
-                    if (inRange && !golemHere) {
-                        cell.style.borderColor = 'rgba(255, 215, 0, 0.45)';
+                    const isAdjMove = activeUnit && activeUnit.alive &&
+                        (GameMap.manhattan(activeUnit.x, activeUnit.y, col, row) === 1);
+                    if (isAdjMove && !sState.gameOver) {
+                        cell.onClick = (function(dx, dy) {
+                            return function() { handleSiegeMove(dx, dy); };
+                        })(col - activeUnit.x, row - activeUnit.y);
                     }
-
-                    gridEl.appendChild(cell);
                 }
-            }
+
+                if (inRange && !golemHere) cell.reach = true;
+                return cell;
+            });
         }
 
         // Update Attack Button state
@@ -439,7 +421,7 @@
         const nx = u.x + dx;
         const ny = u.y + dy;
 
-        if (nx < 0 || nx > 4 || ny < 0 || ny > 4) {
+        if (!sMap.inBounds(nx, ny)) {
             logArea.innerHTML += '<div class="log-entry" style="color:#ff3333;">[ERR] Out of bounds.</div>';
             logArea.scrollTop = logArea.scrollHeight;
             return;
@@ -576,7 +558,7 @@
             if (stance === 'CHARGING') {
                 for (let s = 0; s < 2; s++) {
                     const ny = g.y + 1;
-                    if (ny > 4) break;
+                    if (!sMap.inBounds(g.x, ny)) break;
 
                     const otherGolem = sState.golems.some(function(og) {
                         return og.alive && og.id !== g.id && og.x === g.x && og.y === ny;
@@ -610,7 +592,7 @@
                 UNIT_ORDER.forEach(function(k) {
                     const u = sState.units[k];
                     if (u.alive) {
-                        const d = Math.abs(g.x - u.x) + Math.abs(g.y - u.y);
+                        const d = GameMap.manhattan(g.x, g.y, u.x, u.y);
                         if (d < bestDist) {
                             bestDist = d;
                             nearest = u;
@@ -636,7 +618,7 @@
                         return og.alive && og.id !== g.id && og.x === nx && og.y === ny;
                     });
 
-                    if (nx >= 0 && nx <= 4 && ny >= 0 && ny <= 4 && !blockedByUnit && !blockedByGolem) {
+                    if (sMap.inBounds(nx, ny) && !blockedByUnit && !blockedByGolem) {
                         g.x = nx;
                         g.y = ny;
                     }
@@ -644,7 +626,7 @@
 
                 for (let i = 0; i < UNIT_ORDER.length; i++) {
                     const u = sState.units[UNIT_ORDER[i]];
-                    if (u.alive && (Math.abs(g.x - u.x) + Math.abs(g.y - u.y) === 1)) {
+                    if (u.alive && GameMap.manhattan(g.x, g.y, u.x, u.y) === 1) {
                         const dmg = Math.round(rawAtk * (1 - u.defReduction));
                         u.hp = Math.max(0, u.hp - dmg);
                         logArea.innerHTML += '<div class="log-entry" style="color:#ff6666;">[' + g.sym + '] Smashes <strong>' + u.name + '</strong> for <strong>' + dmg + ' DMG</strong>!' +
@@ -658,7 +640,7 @@
                 }
             }
 
-            if (g.y >= 4) {
+            if (sMap.get(g.x, g.y) === TILE.BASE) {
                 triggerSiegeLoss(logArea, 'Stone Golem ' + g.sym + ' breached your Base Line!');
                 return;
             }
