@@ -24,6 +24,19 @@ The game opens on a start screen that explains the controls and each terminal mi
 | `Escape` | Pause / resume |
 | `Q` | Quit out of an open terminal |
 
+### Playing on a Phone
+
+The game detects touch devices and shows on-screen controls instead of needing a keyboard. The view fills the phone in portrait (with a narrower field of view) or landscape.
+
+| Control | Action |
+| --- | --- |
+| Left stick (touch and drag anywhere in the lower left) | Up / down walk forward / backward, left / right turn |
+| `HACK` button (lower right) | Hack the terminal you're facing; it lights up when you're in range |
+| `▮▮` button (top right) | Pause / resume |
+| `✕ QUIT` (top of an open terminal) | Leave the terminal |
+
+Placing and removing walls is keyboard-only. Touch mode follows the player: touching the screen switches to the on-screen controls and pressing a game key or clicking with a mouse switches back, so touch laptops and tablets with keyboards work both ways. Add `?controls=touch` or `?controls=keyboard` to the page address to force a mode.
+
 ### Hacking Terminals
 
 When you open a terminal you have **10 attempts** to guess its 4-digit code (digits 0–9).
@@ -97,6 +110,35 @@ startScreen.show();
 | `buttonLabel`, `onStart` | Button text, and the callback run once the screen has closed |
 
 `show()` / `hide()` / `isVisible()` control the screen, so a game can show it again for a new run. Start your timer and hand control to the player inside `onStart`, and ignore gameplay input while the screen is showing (the raycaster does this with a `START` game state). It reuses `.widget-container` and `.btn` from `game.css` and injects its own styles, so just load the script. All text is inserted as plain text, never HTML. The full option list is documented at the top of the file.
+
+## Reusable Touch Controls
+
+Any keyboard game can be made playable on a phone with one shared module, `assets/js/game-touch-controls.js`. It does two things: it works out whether the player is on touch or a keyboard, and in touch mode it draws a floating thumbstick, an action button and a pause button that send the **same `keydown` / `keyup` events a keyboard would**. The game keeps a single input path and needs no touch-specific logic.
+
+```js
+const touch = TouchControls.create({
+    isActive: function() { return gameState === 'EXPLORING'; },
+    canInteract: function() { return facingTerminal(); },
+    interactLabel: 'HACK'
+});
+
+// once per frame
+touch.update();
+
+// react when the mode changes (resize the view, swap help text ...)
+TouchControls.onModeChange(function(mode) { ... });
+```
+
+| Option | Purpose |
+| --- | --- |
+| `isActive` | Returns true while the controls should be on screen; every held key is released when it turns false |
+| `canInteract` | Returns true while the action is available; the action button lights up |
+| `interactLabel`, `showPause` | Action button text, and whether to show the pause button |
+| `keys` | Key codes sent: `up`, `down`, `left`, `right`, `interact`, `pause` (default arrows, `KeyE`, `Escape`) |
+
+`TouchControls.isTouch()` / `mode()` report the current mode, and the page's `<html>` gets a `touch-mode` class while touch is in use, so CSS can restyle HUD and overlays (see the end of `game.css`). Detection starts from `(pointer: coarse)` and then follows the player: a touch switches to touch mode, a mouse click or physical game key switches back. `?controls=touch|keyboard` forces a mode. The controls inject their own styles, so just load the script. The full reference is at the top of the file.
+
+In touch mode the raycaster sizes its canvas to the screen (`applyViewport()` in `raycaster.md`): portrait uses a 0.47 camera plane (about 50° field of view) and landscape keeps the desktop 0.66. Desktop stays a fixed 640×480.
 
 ## Contact
 

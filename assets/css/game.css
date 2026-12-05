@@ -244,3 +244,94 @@ body, html {
     font-size: 1em;
     min-width: 0;
 }
+
+/* Touch mode (phones and tablets). assets/js/game-touch-controls.js adds the
+   touch-mode class to <html> while the player is using touch, and takes it off
+   again when a keyboard or mouse is used. */
+html.touch-mode,
+html.touch-mode body {
+    overscroll-behavior: none;
+}
+/* Pin the page to the visible screen so nothing scrolls or bounces, and so the
+   overlays follow the browser's collapsing toolbars (dvh) rather than the full height. */
+html.touch-mode body {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+}
+html.touch-mode #game-canvas {
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+}
+/* Phone-sized HUD. The minimap moves up so the thumbs have the bottom of the screen. */
+.touch-mode #timer-display,
+.touch-mode #hud {
+    font-size: 0.85rem;
+    top: calc(8px + env(safe-area-inset-top, 0px));
+}
+.touch-mode #timer-display { left: calc(12px + env(safe-area-inset-left, 0px)); }
+.touch-mode #hud { right: calc(12px + env(safe-area-inset-right, 0px)); }
+.touch-mode #minimap {
+    top: calc(40px + env(safe-area-inset-top, 0px));
+    bottom: auto;
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    width: 100px;
+    height: 100px;
+}
+/* Sit just above the thumbstick, which is clamp(120px, 34vmin, 170px) tall. */
+.touch-mode #interaction-prompt {
+    bottom: calc(clamp(120px, 34vmin, 170px) + 70px + env(safe-area-inset-bottom, 0px));
+    font-size: 1.2rem;
+}
+.touch-mode #terminal-overlay .widget-container,
+.touch-mode #victory-overlay .widget-container {
+    box-sizing: border-box;
+    width: 94vw;
+    max-width: 500px;
+    overflow-y: auto;
+    padding: 14px;
+}
+.touch-mode #victory-overlay .widget-container {
+    max-height: 94vh;
+    max-height: 94dvh;
+}
+/* Some mini-games have no QUIT button of their own (they rely on the Q key), so in
+   touch mode the terminal overlay always carries one above the game panel. */
+#term-close { display: none; }
+.touch-mode #terminal-overlay {
+    flex-direction: column;
+    gap: 10px;
+}
+.touch-mode #term-close {
+    display: block;
+    flex: none;
+    min-height: 44px;
+    padding: 8px 28px;
+}
+.touch-mode #terminal-overlay .widget-container {
+    max-height: calc(94vh - 64px);
+    max-height: calc(94dvh - 64px);
+}
+.touch-mode .input-area { flex-wrap: wrap; }
+.touch-mode #guessInput {
+    flex: 1 1 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+.touch-mode .input-area > .btn { flex: 1 1 0; }
+.touch-mode #pause-nav-wrapper nav {
+    flex-wrap: wrap;
+    padding: 8px 12px;
+}
+.touch-mode #pause-nav-wrapper .nav-links {
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin-left: 12px;
+}
+.touch-mode #pause-title {
+    font-size: 2rem;
+    letter-spacing: 4px;
+}

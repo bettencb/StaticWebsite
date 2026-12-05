@@ -18,6 +18,10 @@ title: Secure Vault Breaker 3D
 <div id="interaction-prompt">Press 'E' to Interact</div>
 
 <div id="terminal-overlay">
+  <button
+    class="btn btn-exit"
+    id="term-close"
+    onclick="closeTerminal()">&#10005; QUIT</button>
   <div class="widget-container">
     <h2 id="term-title">&#128272; SECURE VAULT BREAKER</h2>
     <div class="dashboard" id="term-dashboard">
@@ -86,6 +90,7 @@ title: Secure Vault Breaker 3D
 <script src="{{ '/assets/js/terminal-registry.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/game-map.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/game-start-screen.js' | relative_url }}"></script>
+<script src="{{ '/assets/js/game-touch-controls.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/game-codebreaker.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/game-extraction.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/game-siege.js' | relative_url }}"></script>
@@ -106,8 +111,17 @@ title: Secure Vault Breaker 3D
     const minimapCanvas = document.getElementById('minimap');
     const minimapZoom = 12;
   
-    const screenWidth = 640;
-    const screenHeight = 480;
+    // Desktop renders a fixed 640x480 view with a 0.66 camera plane (about 67 degrees across).
+    // In touch mode applyViewport() sizes the view to the phone screen instead.
+    const DESKTOP_VIEW = { width: 640, height: 480, plane: 0.66 };
+    const TOUCH_MAX_WIDTH = 640;
+    const TOUCH_PORTRAIT_PLANE = 0.47;
+  
+    let screenWidth = DESKTOP_VIEW.width;
+    let screenHeight = DESKTOP_VIEW.height;
+    let planeLength = DESKTOP_VIEW.plane;
+    // Height in pixels of a wall slice one unit away; farther walls shrink from it.
+    let wallScale = DESKTOP_VIEW.height;
     canvas.width = screenWidth;
     canvas.height = screenHeight;
   
@@ -133,7 +147,7 @@ title: Secure Vault Breaker 3D
     const player = {
         x: 2.5, y: 2.5,
         dirX: -1.0, dirY: 0.0,
-        planeX: 0.0, planeY: 0.66,
+        planeX: 0.0, planeY: planeLength,
         moveSpeed: 4.0, rotSpeed: 3.0
     };
   
@@ -221,6 +235,38 @@ title: Secure Vault Breaker 3D
     }
   
     /**
+     * Sizes the render canvas for the current input mode. Desktop keeps the fixed 640x480
+     * view. In touch mode the canvas takes the phone screen's aspect ratio (at most 640
+     * columns wide) so the picture is never stretched. A portrait screen gets a narrower
+     * field of view (plane 0.47, about 50 degrees); landscape keeps the desktop 0.66. The wall
+     * scale follows the plane so walls keep their proportions. The camera plane is rescaled in
+     * place, so the direction the player faces never changes. Runs on load, on resize and
+     * whenever the input mode changes.
+     */
+    function applyViewport() {
+        let width = DESKTOP_VIEW.width;
+        let height = DESKTOP_VIEW.height;
+        let plane = DESKTOP_VIEW.plane;
+        let scale = DESKTOP_VIEW.height;
+        if (TouchControls.isTouch()) {
+            const viewW = Math.max(window.innerWidth, 1);
+            const viewH = Math.max(window.innerHeight, 1);
+            width = Math.min(viewW, TOUCH_MAX_WIDTH);
+            height = Math.max(Math.round(width * viewH / viewW), 1);
+            if (viewH > viewW) plane = TOUCH_PORTRAIT_PLANE;
+            scale = (width / 2) / plane;
+        }
+        if (canvas.width !== width) canvas.width = width;
+        if (canvas.height !== height) canvas.height = height;
+        screenWidth = width;
+        screenHeight = height;
+        wallScale = scale;
+        player.planeX *= plane / planeLength;
+        player.planeY *= plane / planeLength;
+        planeLength = plane;
+    }
+  
+    /**
      * Global keydown handler. Ignores gameplay keys while the start screen is
      * showing, so the run (and its timer) only begins from the start button.
      * Escape toggles the pause overlay from any non-terminal state.
@@ -285,15 +331,23 @@ title: Secure Vault Breaker 3D
     }
   
     /**
-     * Triggered when the player presses E. Checks the tile directly in front of
-     * the player; if it is an unhacked terminal, opens the hacking overlay for it.
+     * Returns the terminal on the tile directly in front of the player, or null when
+     * the player is not facing one.
+     * @returns {Object|null} The terminal ({ x, y, hacked, code }), or null.
+     */
+    function getFacedTerminal() {
+        let target = getFacedBlock();
+        if (worldMap.get(target.x, target.y) !== TILE.TERMINAL) return null;
+        return terminals[target.x + ',' + target.y] || null;
+    }
+  
+    /**
+     * Triggered when the player presses E (or taps the HACK button). If the tile directly
+     * in front of the player is an unhacked terminal, opens the hacking overlay for it.
      */
     function interact() {
-        let target = getFacedBlock();
-        if (worldMap.get(target.x, target.y) === TILE.TERMINAL) {
-            let term = terminals[target.x + ',' + target.y];
-            if (term && !term.hacked) openTerminal(term);
-        }
+        let term = getFacedTerminal();
+        if (term && !term.hacked) openTerminal(term);
     }
   
     let currentTerminal = null;
@@ -405,7 +459,7 @@ title: Secure Vault Breaker 3D
         gameState = 'START';
         player.x = 2.5; player.y = 2.5;
         player.dirX = -1.0; player.dirY = 0.0;
-        player.planeX = 0.0; player.planeY = 0.66;
+        player.planeX = 0.0; player.planeY = planeLength;
         terminals = {};
         hackedTerminals = 0;
         timerStarted = false;
@@ -413,7 +467,7 @@ title: Secure Vault Breaker 3D
         totalPausedMs = 0;
         document.getElementById('time-val').innerText = "00:00";
         initMap();
-        startScreen.show();
+        showStartScreen();
     }
   
     /**
@@ -433,6 +487,7 @@ title: Secure Vault Breaker 3D
     /**
      * Main requestAnimationFrame loop. Computes the time delta since the last
      * frame, updates the on-screen timer, calls updatePlayer() when exploring,
+     * refreshes the touch controls,
      * then calls renderFrame() every frame regardless of state.
      * @param {DOMHighResTimeStamp} timestamp - Time provided by rAF.
      */
@@ -446,6 +501,7 @@ title: Secure Vault Breaker 3D
         }
   
         if (gameState === 'EXPLORING') updatePlayer(frameTime);
+        touchControls.update();
         renderFrame();
         requestAnimationFrame(gameLoop);
     }
@@ -533,7 +589,7 @@ title: Secure Vault Breaker 3D
             if (side === 0) perpWallDist = (sideDistX - deltaDistX);
             else            perpWallDist = (sideDistY - deltaDistY);
   
-            let lineHeight = Math.floor(screenHeight / perpWallDist);
+            let lineHeight = Math.floor(wallScale / perpWallDist);
             let drawStart = -lineHeight / 2 + screenHeight / 2;
             if(drawStart < 0) drawStart = 0;
             let drawEnd = lineHeight / 2 + screenHeight / 2;
@@ -575,7 +631,7 @@ title: Secure Vault Breaker 3D
                     prompt.innerText = "TERMINAL HACKED";
                     prompt.style.color = "#ff3333";
                 } else {
-                    prompt.innerText = "Press 'E' to Hack";
+                    prompt.innerText = TouchControls.isTouch() ? "Tap HACK" : "Press 'E' to Hack";
                     prompt.style.color = "#33ff33";
                 }
                 prompt.style.display = 'block';
@@ -616,9 +672,10 @@ title: Secure Vault Breaker 3D
         canvas.focus();
     }
   
-    // Instructions shown over the game before each run. Reusable for any game:
-    // load game-start-screen.js and change only this text (see README).
-    const startScreen = StartScreen.create({
+    // Instructions shown over the game before each run, worded for the player's input
+    // (touch or keyboard). Reusable for any game: load game-start-screen.js and change
+    // only this text (see README).
+    const startScreenConfig = (touch) => ({
         title: '\u{1F510} SECURE VAULT BREAKER 3D',
         tagline: 'You are a hacker inside a procedurally generated facility. Crack every terminal \u2014 fast.',
         sections: [
@@ -628,7 +685,12 @@ title: Secure Vault Breaker 3D
             },
             {
                 heading: 'CONTROLS',
-                items: [
+                items: touch ? [
+                    ['Left stick', 'Touch and drag in the lower left: up / down to walk, left / right to turn'],
+                    ['HACK', 'Hack the terminal you are facing (the button lights up when you are close enough)'],
+                    ['\u25AE\u25AE', 'Pause / resume'],
+                    ['QUIT', 'Close an open terminal']
+                ] : [
                     ['\u2191 / \u2193', 'Walk forward / backward'],
                     ['\u2190 / \u2192', 'Turn left / right'],
                     ['E', 'Hack the terminal you are facing'],
@@ -640,7 +702,9 @@ title: Secure Vault Breaker 3D
             },
             {
                 heading: 'HACKING A TERMINAL',
-                intro: 'Every terminal opens one of three mini-games at random. Press Q to leave at any time, then face the terminal and press E to try again.',
+                intro: touch
+                    ? 'Every terminal opens one of three mini-games at random. Tap QUIT to leave at any time, then face the terminal and tap HACK to try again.'
+                    : 'Every terminal opens one of three mini-games at random. Press Q to leave at any time, then face the terminal and press E to try again.',
                 stacked: true,
                 items: [
                     ['CODEBREAKER', 'Crack a hidden 4-digit code (digits 0\u20139) in 10 attempts. Type a guess and press Enter or HACK. Each digit is scored \u{1F7E2} right digit, right place, \u{1F7E1} right digit, wrong place, or \u{1F534} digit not in the code.'],
@@ -649,13 +713,46 @@ title: Secure Vault Breaker 3D
                 ]
             }
         ],
-        notice: '\u23F1 THIS RUN IS TIMED. Your clock starts only when you press START below, keeps running while you hack (Esc pauses it), and stops when the last terminal is cracked.',
+        notice: '\u23F1 THIS RUN IS TIMED. Your clock starts only when you press START below, keeps running while you hack (' + (touch ? 'the pause button pauses it' : 'Esc pauses it') + '), and stops when the last terminal is cracked.',
         buttonLabel: 'START',
         onStart: beginRun
     });
   
+    let startScreen = null;
+    let startScreenIsTouch = false;
+  
+    /**
+     * Shows the start screen, worded for the current input mode. The overlay is rebuilt only
+     * when the mode changed since it was built, and never while it is open, so a tap that
+     * switches the mode cannot swallow the START button press.
+     */
+    function showStartScreen() {
+        const touch = TouchControls.isTouch();
+        if (!startScreen || (touch !== startScreenIsTouch && !startScreen.isVisible())) {
+            if (startScreen) startScreen.element.remove();
+            startScreen = StartScreen.create(startScreenConfig(touch));
+            startScreenIsTouch = touch;
+        }
+        startScreen.show();
+    }
+  
+    // Touch controls: a thumbstick, a HACK button and a pause button that send the same
+    // key events as the keyboard, so there is a single input path. They show only while exploring.
+    const touchControls = TouchControls.create({
+        isActive: function() { return gameState === 'EXPLORING'; },
+        canInteract: function() {
+            const term = getFacedTerminal();
+            return !!term && !term.hacked;
+        },
+        interactLabel: 'HACK'
+    });
+  
+    applyViewport();
+    window.addEventListener('resize', applyViewport);
+    TouchControls.onModeChange(applyViewport);
+  
     generateTextures();
     initMap();
-    startScreen.show();
+    showStartScreen();
     requestAnimationFrame(gameLoop);
 </script>
