@@ -85,6 +85,7 @@ title: Secure Vault Breaker 3D
 <script src="{{ '/assets/js/game-help.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/terminal-registry.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/game-map.js' | relative_url }}"></script>
+<script src="{{ '/assets/js/game-start-screen.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/game-codebreaker.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/game-extraction.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/game-siege.js' | relative_url }}"></script>
@@ -113,7 +114,8 @@ title: Secure Vault Breaker 3D
     const TEX_WIDTH = 64;
     const TEX_HEIGHT = 64;
   
-    let gameState = 'EXPLORING';
+    // START (start screen showing), EXPLORING, TERMINAL, PAUSED or VICTORY
+    let gameState = 'START';
   
     let timerStarted = false;
     let gameFinished = false;
@@ -219,7 +221,8 @@ title: Secure Vault Breaker 3D
     }
   
     /**
-     * Global keydown handler. Starts the run timer on the first keypress.
+     * Global keydown handler. Ignores gameplay keys while the start screen is
+     * showing, so the run (and its timer) only begins from the start button.
      * Escape toggles the pause overlay from any non-terminal state.
      * While EXPLORING: tracks held arrow keys, Space/Shift trigger wall
      * placement or removal, and E opens the nearest unhacked terminal.
@@ -227,10 +230,6 @@ title: Secure Vault Breaker 3D
      * to the active mini-game via its handleKey() method.
      */
     document.addEventListener('keydown', function(e) {
-        if (!timerStarted && !gameFinished && gameState === 'EXPLORING') {
-            timerStarted = true;
-            startTime = performance.now();
-        }
         if (e.code === 'Escape') {
             e.preventDefault();
             if (gameState === 'EXPLORING') { pauseGame(); return; }
@@ -394,13 +393,16 @@ title: Secure Vault Breaker 3D
     }
   
     /**
-     * Fully resets all game state and starts a new run. Repositions the player at
+     * Fully resets all game state and prepares a new run. Repositions the player at
      * spawn, wipes the world map, clears all terminal data, resets the timer, and
-     * calls initMap() to generate a fresh map with new terminals and codes.
+     * calls initMap() to generate a fresh map with new terminals and codes. The
+     * start screen is shown again; the new run's clock starts only when its
+     * start button is pressed.
      */
     function restartGame() {
         document.getElementById('victory-overlay').style.display = 'none';
-        gameState = 'EXPLORING';
+        document.getElementById('interaction-prompt').style.display = 'none';
+        gameState = 'START';
         player.x = 2.5; player.y = 2.5;
         player.dirX = -1.0; player.dirY = 0.0;
         player.planeX = 0.0; player.planeY = 0.66;
@@ -411,7 +413,7 @@ title: Secure Vault Breaker 3D
         totalPausedMs = 0;
         document.getElementById('time-val').innerText = "00:00";
         initMap();
-        canvas.focus();
+        startScreen.show();
     }
   
     /**
@@ -602,7 +604,58 @@ title: Secure Vault Breaker 3D
         });
     }
   
+    /**
+     * Called by the start screen when the player presses its start button. This is
+     * the only place a run begins: it hands control to the player and starts the
+     * run timer, so the clock never runs while the start screen is showing.
+     */
+    function beginRun() {
+        gameState = 'EXPLORING';
+        timerStarted = true;
+        startTime = performance.now();
+        canvas.focus();
+    }
+  
+    // Instructions shown over the game before each run. Reusable for any game:
+    // load game-start-screen.js and change only this text (see README).
+    const startScreen = StartScreen.create({
+        title: '\u{1F510} SECURE VAULT BREAKER 3D',
+        tagline: 'You are a hacker inside a procedurally generated facility. Crack every terminal \u2014 fast.',
+        sections: [
+            {
+                heading: 'OBJECTIVE',
+                intro: 'Explore the facility and hack every terminal. Terminals are the glowing green TERMINAL tiles set into the walls, and the counter at the top right shows how many are left. Hack them all to win.'
+            },
+            {
+                heading: 'CONTROLS',
+                items: [
+                    ['\u2191 / \u2193', 'Walk forward / backward'],
+                    ['\u2190 / \u2192', 'Turn left / right'],
+                    ['E', 'Hack the terminal you are facing'],
+                    ['Space', 'Place a wall on the block you are facing'],
+                    ['Shift', 'Remove the wall you are facing'],
+                    ['Esc', 'Pause / resume'],
+                    ['Q', 'Quit an open terminal']
+                ]
+            },
+            {
+                heading: 'HACKING A TERMINAL',
+                intro: 'Every terminal opens one of three mini-games at random. Press Q to leave at any time, then face the terminal and press E to try again.',
+                stacked: true,
+                items: [
+                    ['CODEBREAKER', 'Crack a hidden 4-digit code (digits 0\u20139) in 10 attempts. Type a guess and press Enter or HACK. Each digit is scored \u{1F7E2} right digit, right place, \u{1F7E1} right digit, wrong place, or \u{1F534} digit not in the code.'],
+                    ['DATA EXTRACTION', 'On a 5\u00D75 grid, steer your agent [P] with the arrow keys (or the on-screen buttons) to the data core [C], then to the exit [X], within 10 moves. A drone [D] patrols one row or column, bouncing between the edges, and moves after every step you take. The terminal tells you which row or column. End a move on the drone\u2019s square, or reach the exit without the core, and the extraction fails.'],
+                    ['SIEGE OF THE SPIRE', 'Two Stone Golems [G1, G2] march toward your base on the bottom row. Command three heroes: Knight [1] takes half damage but strikes at short range, Archer [2] shoots from far away, and Mage [3] hits every golem in range at once. Pick a hero with 1 / 2 / 3 or Tab, move with the arrow keys, strike with Space and hold position with W. Each action costs a turn, then the golems move; they change stance every two turns. Destroy both within 10 turns before either reaches the base, and keep your squad alive.']
+                ]
+            }
+        ],
+        notice: '\u23F1 THIS RUN IS TIMED. Your clock starts only when you press START below, keeps running while you hack (Esc pauses it), and stops when the last terminal is cracked.',
+        buttonLabel: 'START',
+        onStart: beginRun
+    });
+  
     generateTextures();
     initMap();
+    startScreen.show();
     requestAnimationFrame(gameLoop);
 </script>
