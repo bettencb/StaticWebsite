@@ -35,7 +35,9 @@ The game detects touch devices and shows on-screen controls instead of needing a
 | `▮▮` button (top right) | Pause / resume |
 | `✕ QUIT` (top of an open terminal) | Leave the terminal |
 
-Placing and removing walls is keyboard-only. Touch mode follows the player: touching the screen switches to the on-screen controls and pressing a game key or clicking with a mouse switches back, so touch laptops and tablets with keyboards work both ways. Add `?controls=touch` or `?controls=keyboard` to the page address to force a mode.
+Placing and removing walls is keyboard-only. Touch mode follows the player: touching the screen switches to the on-screen controls and pressing a game key or clicking with a mouse switches back, so touch laptops and tablets with keyboards work both ways.
+
+Some touchscreens report a finger as a mouse, which can't be detected. If the on-screen controls don't appear (or won't go away), use the **CONTROLS** picker on the start screen: **TOUCH** or **KEYBOARD** overrides detection and is remembered between visits, **AUTO** goes back to detecting. You can also add `?controls=touch` or `?controls=keyboard` to the page address to force a mode for one visit.
 
 ### Hacking Terminals
 
@@ -107,6 +109,7 @@ startScreen.show();
 | `sections` | Instruction blocks: `heading`, `intro`, `items` and `stacked` |
 | `items` | Plain strings, or `[label, text]` pairs drawn as a highlighted label beside (or, when `stacked`, above) its text |
 | `notice` | Highlighted note pinned above the button, e.g. how the clock works |
+| `extras` | DOM elements pinned in the footer between the notice and the button, e.g. a settings picker |
 | `buttonLabel`, `onStart` | Button text, and the callback run once the screen has closed |
 
 `show()` / `hide()` / `isVisible()` control the screen, so a game can show it again for a new run. Start your timer and hand control to the player inside `onStart`, and ignore gameplay input while the screen is showing (the raycaster does this with a `START` game state). It reuses `.widget-container` and `.btn` from `game.css` and injects its own styles, so just load the script. All text is inserted as plain text, never HTML. The full option list is documented at the top of the file.
@@ -136,7 +139,7 @@ TouchControls.onModeChange(function(mode) { ... });
 | `interactLabel`, `showPause` | Action button text, and whether to show the pause button |
 | `keys` | Key codes sent: `up`, `down`, `left`, `right`, `interact`, `pause` (default arrows, `KeyE`, `Escape`) |
 
-`TouchControls.isTouch()` / `mode()` report the current mode, and the page's `<html>` gets a `touch-mode` class while touch is in use, so CSS can restyle HUD and overlays (see the end of `game.css`). Detection starts from `(pointer: coarse)` and then follows the player: a touch switches to touch mode, a mouse click or physical game key switches back. `?controls=touch|keyboard` forces a mode. The controls inject their own styles, so just load the script. The full reference is at the top of the file.
+`TouchControls.isTouch()` / `mode()` report the current mode, and the page's `<html>` gets a `touch-mode` class while touch is in use, so CSS can restyle HUD and overlays (see the end of `game.css`). Detection starts from `(pointer: coarse)` and then follows the player: a touch (pointer or raw `touchstart`) switches to touch mode, a mouse click or physical game key switches back, and a mouse event right after a touch is ignored as its echo. Because some touchscreens pose as a mouse, `TouchControls.createModePicker({ onChange })` builds an AUTO / TOUCH / KEYBOARD picker for a start or settings screen (the raycaster passes it to the start screen through `extras`); TOUCH and KEYBOARD override detection and are remembered in `localStorage`. `?controls=touch|keyboard` forces a mode for one visit. The controls inject their own styles, so just load the script. The full reference is at the top of the file.
 
 In touch mode the raycaster sizes its canvas to the screen (`applyViewport()` in `raycaster.md`): portrait uses a 0.47 camera plane (about 50° field of view) and landscape keeps the desktop 0.66. Desktop stays a fixed 640×480.
 

@@ -35,6 +35,8 @@
  *                 beside its text (or above it when the section is stacked).
  *       stacked - put each label above its text, for long descriptions.
  *   notice      - highlighted note pinned above the button (e.g. how the clock works).
+ *   extras      - DOM elements (e.g. a settings picker) pinned in the footer between the notice
+ *                 and the button. Build fresh elements for each create() call.
  *   buttonLabel - text of the start button (default 'START').
  *   onStart     - called once the player presses the button, after the screen has closed.
  *   id          - element id of the overlay (default 'start-screen').
@@ -155,6 +157,7 @@
 
         const footer = el('div', 'ss-footer');
         if (config.notice) footer.appendChild(el('div', 'ss-notice', config.notice));
+        (config.extras || []).forEach(function(node) { footer.appendChild(node); });
         footer.appendChild(el('button', 'btn ss-start', config.buttonLabel || DEFAULT_BUTTON_LABEL));
         panel.appendChild(footer);
 
@@ -197,9 +200,11 @@
         }
 
         button.addEventListener('click', start);
-        // Enter works wherever focus is on the screen; Space already clicks the focused button.
+        // Enter works wherever focus is on the screen, except on another button (an extras
+        // picker), where it must press that button. Space already clicks the focused button.
         overlay.addEventListener('keydown', function(e) {
             if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+                if (e.target !== button && e.target.tagName === 'BUTTON') return;
                 e.preventDefault();
                 e.stopPropagation();
                 start();

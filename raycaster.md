@@ -714,6 +714,8 @@ title: Secure Vault Breaker 3D
             }
         ],
         notice: '\u23F1 THIS RUN IS TIMED. Your clock starts only when you press START below, keeps running while you hack (' + (touch ? 'the pause button pauses it' : 'Esc pauses it') + '), and stops when the last terminal is cracked.',
+        // Lets the player pick touch or keyboard by hand when detection gets it wrong.
+        extras: [TouchControls.createModePicker({ onChange: function() { showStartScreen(true); } })],
         buttonLabel: 'START',
         onStart: beginRun
     });
@@ -723,12 +725,15 @@ title: Secure Vault Breaker 3D
   
     /**
      * Shows the start screen, worded for the current input mode. The overlay is rebuilt only
-     * when the mode changed since it was built, and never while it is open, so a tap that
-     * switches the mode cannot swallow the START button press.
+     * when the mode changed since it was built. While it is open that happens only when
+     * rebuildIfOpen is set, which the picker does after the player's own choice; an automatic
+     * switch caused by a touch is left alone, so it cannot swallow the START button press.
+     * @param {boolean} [rebuildIfOpen] - Also rebuild an open start screen.
      */
-    function showStartScreen() {
+    function showStartScreen(rebuildIfOpen) {
         const touch = TouchControls.isTouch();
-        if (!startScreen || (touch !== startScreenIsTouch && !startScreen.isVisible())) {
+        const stale = !startScreen || touch !== startScreenIsTouch;
+        if (stale && (rebuildIfOpen || !startScreen || !startScreen.isVisible())) {
             if (startScreen) startScreen.element.remove();
             startScreen = StartScreen.create(startScreenConfig(touch));
             startScreenIsTouch = touch;
