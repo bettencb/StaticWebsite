@@ -322,6 +322,57 @@ html.touch-mode #game-canvas {
     box-sizing: border-box;
 }
 .touch-mode .input-area > .btn { flex: 1 1 0; }
+/* Touch aids sit beside the log: the log keeps its messages, the side slot (#term-side,
+   emptied by the shell each time a terminal opens) holds a game's touch pad, such as the
+   Codebreaker number pad. Outside touch mode the slot is hidden and the log is unchanged. */
+#term-side { display: none; }
+/* Keep the whole terminal on one phone screen: the newest log line sits at the bottom of
+   the log, so it must not fall below the fold of the scrolling panel. */
+.touch-mode #terminal-overlay .widget-container h2 {
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    font-size: 1.1em;
+    letter-spacing: 1px;
+}
+.touch-mode #terminal-overlay .dashboard {
+    margin-bottom: 12px;
+    padding: 8px;
+    font-size: 0.85em;
+}
+.touch-mode #terminal-overlay .input-area { margin-bottom: 12px; }
+.touch-mode #term-log-row > .log-area {
+    height: 190px;
+    font-size: 0.85em;
+}
+.touch-mode #term-log-row {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+}
+.touch-mode #term-log-row > .log-area {
+    flex: 1 1 0;
+    min-width: 0;
+}
+.touch-mode #term-side:not(:empty) {
+    display: block;
+    flex: none;
+    padding-top: 10px;
+    border-top: 1px dashed #33ff33;
+}
+
+/* Codebreaker number pad (built in game-codebreaker.js). */
+.cb-keypad {
+    display: grid;
+    grid-template-columns: repeat(3, 42px);
+    gap: 5px;
+}
+.cb-key {
+    height: 40px;
+    padding: 0;
+    min-width: 0;
+    font-size: 1.1em;
+    touch-action: manipulation;
+}
 .touch-mode #pause-nav-wrapper nav {
     flex-wrap: wrap;
     padding: 8px 12px;

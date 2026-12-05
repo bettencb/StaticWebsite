@@ -38,10 +38,12 @@ jobs:
         id: pages
         uses: actions/configure-pages@v5
       - name: Build with Jekyll
-        # Outputs to the './_site' directory by default
+        # Outputs to the './_site' directory by default.
+        # Only main builds as production. Production hides the dev-only controls picker, so a
+        # manual run of this workflow from any other branch builds as development and keeps it.
         run: bundle exec jekyll build --baseurl "${{ steps.pages.outputs.base_path }}"
         env:
-          JEKYLL_ENV: production
+          JEKYLL_ENV: ${{ github.ref_name == 'main' && 'production' || 'development' }}
       - name: Upload artifact
         # Automatically uploads an artifact from the './_site' directory by default
         uses: actions/upload-pages-artifact@v3

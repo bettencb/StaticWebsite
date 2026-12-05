@@ -16,6 +16,10 @@
  *                                     Call onComplete(logArea) when the player wins.
  *   handleKey(code, event)          — called for every keypress while the terminal
  *                                     is open (except 'KeyQ', which closes it).
+ *
+ * A game may also put a touch aid (e.g. a number pad) into the #term-side element. It is
+ * shown beside the log only while touch controls are in use, and the raycaster empties it
+ * each time a terminal opens, so a game fills it from setup().
  */
 window.TerminalGames = {
     _registry: {},

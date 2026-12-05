@@ -19,6 +19,14 @@
  *    picker for a start or settings screen. TOUCH and KEYBOARD override detection and are
  *    remembered between visits (localStorage); AUTO goes back to detection.
  *    Add ?controls=touch or ?controls=keyboard to the page address to force one mode for a visit.
+ *    All of this manual control is meant for development. A page switches it off, leaving
+ *    detection alone, by defining this before the script loads (the raycaster does it for
+ *    its production build):
+ *
+ *      window.TouchControlsConfig = { allowOverride: false };
+ *
+ *    Then the picker is not built (createModePicker() returns null), ?controls= and any saved
+ *    choice are ignored, and setPreference() does nothing.
  *    The mode is mirrored as a "touch-mode" class on <html>, so a page can restyle itself with CSS.
  *
  * 2. Draws an on-screen thumbstick, an action button and a pause button, and turns them into
@@ -51,8 +59,8 @@
  *
  * The controls are only visible in touch mode. They inject their own styles, so there is no
  * stylesheet to link. The controller returned by create() has update(), release() and the
- * root element. TouchControls also has mode(), isTouch(), onModeChange(fn), preference(),
- * setPreference('auto' | 'touch' | 'keyboard') and createModePicker({ onChange }).
+ * root element. TouchControls also has mode(), isTouch(), onModeChange(fn), canOverride(),
+ * preference(), setPreference('auto' | 'touch' | 'keyboard') and createModePicker({ onChange }).
  */
 (function() {
     const STYLE_ID = 'game-touch-controls-styles';
@@ -131,8 +139,10 @@
 
     const listeners = [];
     let pickerUpdates = [];
-    const override = queryOverride();
-    let preference = loadPreference();
+    // Manual control (picker, ?controls=, saved choice) is on unless the page switched it off.
+    const canOverride = Object.assign({ allowOverride: true }, window.TouchControlsConfig).allowOverride !== false;
+    const override = canOverride ? queryOverride() : null;
+    let preference = canOverride ? loadPreference() : PREF_AUTO;
     let detected = guessMode();
     let lastTouchAt = -TOUCH_ECHO_MS;
     let mode = resolveMode();
@@ -214,9 +224,11 @@
 
     /**
      * Sets the player's choice, remembers it between visits and applies it at once.
+     * Does nothing when the page has switched manual control off.
      * @param {string} next - 'touch' or 'keyboard' to override detection, anything else for 'auto'.
      */
     function setPreference(next) {
+        if (!canOverride) return;
         preference = (next === MODE_TOUCH || next === MODE_KEYBOARD) ? next : PREF_AUTO;
         try {
             if (preference === PREF_AUTO) window.localStorage.removeItem(PREF_KEY);
@@ -479,9 +491,11 @@
      * remembered. It redraws itself whenever the choice or the detected mode changes.
      * @param {{ onChange: function }} [options] - onChange(choice) runs after a button is pressed,
      *   e.g. to reword instructions for the new mode.
-     * @returns {HTMLElement} The picker, ready to add to the page.
+     * @returns {HTMLElement|null} The picker, ready to add to the page, or null when the page
+     *   has switched manual control off.
      */
     function createModePicker(options) {
+        if (!canOverride) return null;
         options = options || {};
         injectStyles();
 
@@ -526,6 +540,7 @@
         mode: function() { return mode; },
         isTouch: function() { return mode === MODE_TOUCH; },
         preference: function() { return preference; },
+        canOverride: function() { return canOverride; },
         setPreference: setPreference,
         onModeChange: onModeChange
     };

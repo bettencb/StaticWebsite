@@ -13,10 +13,66 @@
     let _currentTerminal = null;
     let _onComplete = null;
 
+    // Keys of the touch number pad, in grid order.
+    const KEYPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'CLR', '0', '\u232B'];
+    const KEY_BACKSPACE = '\u232B';
+    const KEY_CLEAR = 'CLR';
+
+    /**
+     * True while the player is on touch controls. Then the guess input is not focused
+     * by script, so the phone's on-screen keyboard stays down and the number pad is used.
+     * @returns {boolean}
+     */
+    function isTouchPlay() {
+        return !!(window.TouchControls && TouchControls.isTouch());
+    }
+
+    /**
+     * Applies one number pad press to the guess input: a digit (up to the 4-digit limit),
+     * CLR to empty it, or backspace to remove the last digit.
+     * @param {string} key - One of KEYPAD_KEYS.
+     */
+    function pressKeypad(key) {
+        const input = document.getElementById('guessInput');
+        if (isGameOver || !input) return;
+        if (key === KEY_BACKSPACE) input.value = input.value.slice(0, -1);
+        else if (key === KEY_CLEAR) input.value = '';
+        else if (input.value.length < 4) input.value += key;
+    }
+
+    /**
+     * Builds the number pad shown beside the log in touch mode. The slot it goes in
+     * (#term-side) is only displayed by CSS while touch controls are in use.
+     * @returns {HTMLElement}
+     */
+    function buildKeypad() {
+        const pad = document.createElement('div');
+        pad.className = 'cb-keypad';
+        pad.setAttribute('role', 'group');
+        pad.setAttribute('aria-label', 'Number pad');
+        KEYPAD_KEYS.forEach(function(key) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn cb-key';
+            button.textContent = key;
+            if (key === KEY_BACKSPACE) button.setAttribute('aria-label', 'Backspace');
+            if (key === KEY_CLEAR) button.setAttribute('aria-label', 'Clear');
+            button.addEventListener('click', function() { pressKeypad(key); });
+            pad.appendChild(button);
+        });
+        return pad;
+    }
+
+    function disableKeypad() {
+        document.querySelectorAll('.cb-key').forEach(function(button) { button.disabled = true; });
+    }
+
     /**
      * Initialises the codebreaker game for a given terminal. Resets attempt
      * count and game-over flag, writes the dashboard and input UI into the
-     * terminal overlay, and focuses the guess input.
+     * terminal overlay, adds the number pad beside the log for touch play,
+     * and focuses the guess input (except on touch, where that would raise
+     * the on-screen keyboard).
      * @param {{ code: number[], hacked: boolean }} terminalObj - The terminal being hacked.
      * @param {function(HTMLElement): void} onComplete - Called with the log area element
      *   when the player cracks the code successfully.
@@ -33,15 +89,18 @@
             '<div><strong>Target:</strong> 4-Digit Sequence</div>' +
             '<div><strong>Valid Characters:</strong> Digits 0 through 9</div>' +
             '<div><strong>Firewall Limit:</strong> <span id="term-attempts">10</span> Attempts Remaining</div>';
+        // inputmode="none" keeps the on-screen keyboard down on touch, where the number pad is used.
         document.getElementById('term-input-area').innerHTML =
-            '<input type="text" id="guessInput" maxlength="4" placeholder="____" autocomplete="off">' +
+            '<input type="text" id="guessInput" maxlength="4" placeholder="____" autocomplete="off"' +
+                (isTouchPlay() ? ' inputmode="none"' : '') + '>' +
             '<button class="btn" id="submitBtn" onclick="submitCodebreaker()">HACK</button>' +
             '<button class="btn btn-exit" onclick="closeTerminal()">QUIT [Q]</button>';
         document.getElementById('logArea').innerHTML =
             '<div class="log-entry">[SYS] Terminal connection established.</div>' +
             '<div class="log-entry">[SYS] Target encrypted. Digits 0-9 required.</div>' +
             '<div class="log-entry">[SYS] Awaiting input...</div>';
-        setTimeout(function() { document.getElementById('guessInput').focus(); }, 50);
+        document.getElementById('term-side').appendChild(buildKeypad());
+        if (!isTouchPlay()) setTimeout(function() { document.getElementById('guessInput').focus(); }, 50);
     }
 
     /**
@@ -109,6 +168,7 @@
             document.getElementById('term-status').innerText = '\u{1F7E2} SYSTEM BYPASSED';
             document.getElementById('guessInput').disabled = true;
             document.getElementById('submitBtn').disabled = true;
+            disableKeypad();
             logArea.innerHTML +=
                 '<div class="log-entry" style="color:#33ff33; font-weight:bold; margin-top:15px;">[SUCCESS] Perfect match detected.</div>' +
                 '<div class="log-entry">[SUCCESS] Decryption successful. Terminal unlocked.</div>';
@@ -119,6 +179,7 @@
             document.getElementById('term-status').style.color = '#ff3333';
             document.getElementById('guessInput').disabled = true;
             document.getElementById('submitBtn').disabled = true;
+            disableKeypad();
             logArea.innerHTML +=
                 '<div class="log-entry" style="color:#ff3333; margin-top:15px; font-weight:bold;">[CRITICAL] Maximum firewall attempts reached.</div>' +
                 '<div class="log-entry" style="color:#ff3333;">[CRITICAL] Correct sequence was: <strong>' + _currentTerminal.code.join('') + '</strong></div>' +
@@ -126,7 +187,7 @@
         }
 
         logArea.scrollTop = logArea.scrollHeight;
-        if (!isGameOver) document.getElementById('guessInput').focus();
+        if (!isGameOver && !isTouchPlay()) document.getElementById('guessInput').focus();
     };
 
     TerminalGames.register('codebreaker', {

@@ -34,10 +34,18 @@ The game detects touch devices and shows on-screen controls instead of needing a
 | `HACK` button (lower right) | Hack the terminal you're facing; it lights up when you're in range |
 | `▮▮` button (top right) | Pause / resume |
 | `✕ QUIT` (top of an open terminal) | Leave the terminal |
+| Number pad (beside the log in the Codebreaker) | Tap digits into the guess; `CLR` empties it and `⌫` removes the last digit. The log stays visible, and the on-screen keyboard stays down |
 
 Placing and removing walls is keyboard-only. Touch mode follows the player: touching the screen switches to the on-screen controls and pressing a game key or clicking with a mouse switches back, so touch laptops and tablets with keyboards work both ways.
 
-Some touchscreens report a finger as a mouse, which can't be detected. If the on-screen controls don't appear (or won't go away), use the **CONTROLS** picker on the start screen: **TOUCH** or **KEYBOARD** overrides detection and is remembered between visits, **AUTO** goes back to detecting. You can also add `?controls=touch` or `?controls=keyboard` to the page address to force a mode for one visit.
+Some touchscreens report a finger as a mouse, which can't be detected, so development builds have a manual override. The **production site only auto-detects**; the override is for development and is hidden there:
+
+| In development builds (every build except production) | |
+| --- | --- |
+| **CONTROLS** picker on the start screen | **TOUCH** or **KEYBOARD** overrides detection and is remembered between visits; **AUTO** goes back to detecting |
+| `?controls=touch` / `?controls=keyboard` in the page address | Forces a mode for one visit |
+
+"Production" means a build made with `JEKYLL_ENV=production`. The deploy workflow (`.github/workflows/jekyll.yml`) sets that only for `main`; a manual run from any other branch builds as development. A plain `bundle exec jekyll serve` is development too, so to preview exactly what production shows, run it with `JEKYLL_ENV=production`.
 
 ### Hacking Terminals
 
@@ -139,7 +147,7 @@ TouchControls.onModeChange(function(mode) { ... });
 | `interactLabel`, `showPause` | Action button text, and whether to show the pause button |
 | `keys` | Key codes sent: `up`, `down`, `left`, `right`, `interact`, `pause` (default arrows, `KeyE`, `Escape`) |
 
-`TouchControls.isTouch()` / `mode()` report the current mode, and the page's `<html>` gets a `touch-mode` class while touch is in use, so CSS can restyle HUD and overlays (see the end of `game.css`). Detection starts from `(pointer: coarse)` and then follows the player: a touch (pointer or raw `touchstart`) switches to touch mode, a mouse click or physical game key switches back, and a mouse event right after a touch is ignored as its echo. Because some touchscreens pose as a mouse, `TouchControls.createModePicker({ onChange })` builds an AUTO / TOUCH / KEYBOARD picker for a start or settings screen (the raycaster passes it to the start screen through `extras`); TOUCH and KEYBOARD override detection and are remembered in `localStorage`. `?controls=touch|keyboard` forces a mode for one visit. The controls inject their own styles, so just load the script. The full reference is at the top of the file.
+`TouchControls.isTouch()` / `mode()` report the current mode, and the page's `<html>` gets a `touch-mode` class while touch is in use, so CSS can restyle HUD and overlays (see the end of `game.css`). Detection starts from `(pointer: coarse)` and then follows the player: a touch (pointer or raw `touchstart`) switches to touch mode, a mouse click or physical game key switches back, and a mouse event right after a touch is ignored as its echo. Because some touchscreens pose as a mouse, `TouchControls.createModePicker({ onChange })` builds an AUTO / TOUCH / KEYBOARD picker for a start or settings screen (the raycaster passes it to the start screen through `extras`); TOUCH and KEYBOARD override detection and are remembered in `localStorage`, and `?controls=touch|keyboard` forces a mode for one visit. This manual control is for development: a page switches it off with `window.TouchControlsConfig = { allowOverride: false };` before the script loads. Then `createModePicker()` returns `null` (the start screen skips empty `extras`), `?controls=` and any saved choice are ignored, and `setPreference()` does nothing, leaving pure auto-detection. The raycaster sets that flag from `jekyll.environment` in `raycaster.md`, so production builds get it and every other build does not. `TouchControls.canOverride()` reports which. The controls inject their own styles, so just load the script. The full reference is at the top of the file.
 
 In touch mode the raycaster sizes its canvas to the screen (`applyViewport()` in `raycaster.md`): portrait uses a 0.47 camera plane (about 50° field of view) and landscape keeps the desktop 0.66. Desktop stays a fixed 640×480.
 

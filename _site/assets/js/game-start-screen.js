@@ -36,7 +36,8 @@
  *       stacked - put each label above its text, for long descriptions.
  *   notice      - highlighted note pinned above the button (e.g. how the clock works).
  *   extras      - DOM elements (e.g. a settings picker) pinned in the footer between the notice
- *                 and the button. Build fresh elements for each create() call.
+ *                 and the button; empty (null) entries are skipped. Build fresh elements for
+ *                 each create() call.
  *   buttonLabel - text of the start button (default 'START').
  *   onStart     - called once the player presses the button, after the screen has closed.
  *   id          - element id of the overlay (default 'start-screen').
@@ -157,7 +158,7 @@
 
         const footer = el('div', 'ss-footer');
         if (config.notice) footer.appendChild(el('div', 'ss-notice', config.notice));
-        (config.extras || []).forEach(function(node) { footer.appendChild(node); });
+        (config.extras || []).filter(Boolean).forEach(function(node) { footer.appendChild(node); });
         footer.appendChild(el('button', 'btn ss-start', config.buttonLabel || DEFAULT_BUTTON_LABEL));
         panel.appendChild(footer);
 

@@ -53,7 +53,10 @@ title: Secure Vault Breaker 3D
         onclick="submitCodebreaker()">HACK</button>
       <button class="btn btn-exit" onclick="closeTerminal()">QUIT [Q]</button>
     </div>
-    <div class="log-area" id="logArea"></div>
+    <div id="term-log-row">
+      <div class="log-area" id="logArea"></div>
+      <div id="term-side"></div>
+    </div>
   </div>
 </div>
 
@@ -86,6 +89,12 @@ title: Secure Vault Breaker 3D
   </div>
 </div>
 
+<script>
+    // The manual CONTROLS picker and the ?controls= override are for development only. They exist
+    // in every build except the production deploy: JEKYLL_ENV=production, which the deploy workflow
+    // sets for main (.github/workflows/jekyll.yml). Production just auto-detects touch or keyboard.
+    window.TouchControlsConfig = { allowOverride: {% if jekyll.environment == "production" %}false{% else %}true{% endif %} };
+</script>
 <script src="{{ '/assets/js/game-help.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/terminal-registry.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/game-map.js' | relative_url }}"></script>
@@ -357,7 +366,8 @@ title: Secure Vault Breaker 3D
      * Opens the terminal overlay for the given terminal object. Sets game
      * state to TERMINAL, picks a random mini-game from the registry, and
      * calls that game's setup() with the terminal and the completeTerminalHack
-     * callback so the game can signal a successful hack.
+     * callback so the game can signal a successful hack. The touch-aid slot
+     * beside the log (#term-side) is emptied first, so a previous game's pad never lingers.
      * @param {{ code: number[], hacked: boolean }} terminalObj - The terminal to open.
      */
     function openTerminal(terminalObj) {
@@ -366,6 +376,7 @@ title: Secure Vault Breaker 3D
         keys.ArrowUp = keys.ArrowDown = keys.ArrowLeft = keys.ArrowRight = false;
         activeGame = TerminalGames.pick();
         document.getElementById('terminal-overlay').style.display = 'flex';
+        document.getElementById('term-side').innerHTML = '';
         if (activeGame) activeGame.setup(terminalObj, completeTerminalHack);
     }
   
@@ -707,14 +718,14 @@ title: Secure Vault Breaker 3D
                     : 'Every terminal opens one of three mini-games at random. Press Q to leave at any time, then face the terminal and press E to try again.',
                 stacked: true,
                 items: [
-                    ['CODEBREAKER', 'Crack a hidden 4-digit code (digits 0\u20139) in 10 attempts. Type a guess and press Enter or HACK. Each digit is scored \u{1F7E2} right digit, right place, \u{1F7E1} right digit, wrong place, or \u{1F534} digit not in the code.'],
+                    ['CODEBREAKER', 'Crack a hidden 4-digit code (digits 0\u20139) in 10 attempts. ' + (touch ? 'Tap a guess on the number pad beside the log, then press HACK. ' : 'Type a guess and press Enter or HACK. ') + 'Each digit is scored \u{1F7E2} right digit, right place, \u{1F7E1} right digit, wrong place, or \u{1F534} digit not in the code.'],
                     ['DATA EXTRACTION', 'On a 5\u00D75 grid, steer your agent [P] with the arrow keys (or the on-screen buttons) to the data core [C], then to the exit [X], within 10 moves. A drone [D] patrols one row or column, bouncing between the edges, and moves after every step you take. The terminal tells you which row or column. End a move on the drone\u2019s square, or reach the exit without the core, and the extraction fails.'],
                     ['SIEGE OF THE SPIRE', 'Two Stone Golems [G1, G2] march toward your base on the bottom row. Command three heroes: Knight [1] takes half damage but strikes at short range, Archer [2] shoots from far away, and Mage [3] hits every golem in range at once. Pick a hero with 1 / 2 / 3 or Tab, move with the arrow keys, strike with Space and hold position with W. Each action costs a turn, then the golems move; they change stance every two turns. Destroy both within 10 turns before either reaches the base, and keep your squad alive.']
                 ]
             }
         ],
         notice: '\u23F1 THIS RUN IS TIMED. Your clock starts only when you press START below, keeps running while you hack (' + (touch ? 'the pause button pauses it' : 'Esc pauses it') + '), and stops when the last terminal is cracked.',
-        // Lets the player pick touch or keyboard by hand when detection gets it wrong.
+        // Dev-only: lets a developer pick touch or keyboard by hand. It is null (so skipped) in production.
         extras: [TouchControls.createModePicker({ onChange: function() { showStartScreen(true); } })],
         buttonLabel: 'START',
         onStart: beginRun
