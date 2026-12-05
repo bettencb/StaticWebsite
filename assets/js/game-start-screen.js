@@ -69,7 +69,12 @@
         '.ss-footer{flex:none;margin-top:14px;text-align:center}',
         '.ss-notice{margin:0 0 14px;padding:10px 12px;border:1px solid #ffd700;background:#1a1500;' +
             'color:#ffd700;font-size:0.9em;line-height:1.4}',
-        '.ss-start{padding:12px 40px;font-size:1.1em;letter-spacing:2px}'
+        '.ss-start{padding:12px 40px;font-size:1.1em;letter-spacing:2px}',
+        // Short windows: tighten the pinned footer so the instructions keep room to scroll.
+        '@media (max-height:640px){.start-screen .widget-container{padding:12px}' +
+            '.start-screen .widget-container h2{font-size:1.2em;margin-bottom:8px;padding-bottom:6px}' +
+            '.ss-footer{margin-top:8px}.ss-notice{margin-bottom:8px;padding:6px 10px;font-size:0.8em}' +
+            '.ss-start{padding:8px 32px}}'
     ].join('\n');
 
     function injectStyles() {
