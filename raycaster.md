@@ -95,14 +95,14 @@ title: Secure Vault Breaker 3D
     // sets for main (.github/workflows/jekyll.yml). Production just auto-detects touch or keyboard.
     window.TouchControlsConfig = { allowOverride: {% if jekyll.environment == "production" %}false{% else %}true{% endif %} };
 </script>
-<script src="{{ '/assets/js/game-help.js' | relative_url }}"></script>
-<script src="{{ '/assets/js/terminal-registry.js' | relative_url }}"></script>
-<script src="{{ '/assets/js/game-map.js' | relative_url }}"></script>
-<script src="{{ '/assets/js/game-start-screen.js' | relative_url }}"></script>
-<script src="{{ '/assets/js/game-touch-controls.js' | relative_url }}"></script>
-<script src="{{ '/assets/js/game-codebreaker.js' | relative_url }}"></script>
-<script src="{{ '/assets/js/game-extraction.js' | relative_url }}"></script>
-<script src="{{ '/assets/js/game-siege.js' | relative_url }}"></script>
+<script src="{% include asset-url.html path='/assets/js/game-help.js' %}"></script>
+<script src="{% include asset-url.html path='/assets/js/terminal-registry.js' %}"></script>
+<script src="{% include asset-url.html path='/assets/js/game-map.js' %}"></script>
+<script src="{% include asset-url.html path='/assets/js/game-start-screen.js' %}"></script>
+<script src="{% include asset-url.html path='/assets/js/game-touch-controls.js' %}"></script>
+<script src="{% include asset-url.html path='/assets/js/game-codebreaker.js' %}"></script>
+<script src="{% include asset-url.html path='/assets/js/game-extraction.js' %}"></script>
+<script src="{% include asset-url.html path='/assets/js/game-siege.js' %}"></script>
 <script>
     /**
      * Secure Vault Breaker 3D

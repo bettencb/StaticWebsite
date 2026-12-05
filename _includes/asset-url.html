@@ -1,0 +1,10 @@
+{%- comment -%}
+  URL of a static asset with a version taken from the file's modification time, e.g.
+  /assets/js/game-map.js?v=1796506269. The version changes only when that file changes, so
+  browsers (and Jekyll's dev server, which sends no cache headers) can never keep serving an
+  old copy next to a new page.
+  Usage: <script src="{% include asset-url.html path='/assets/js/game-map.js' %}"></script>
+{%- endcomment -%}
+{%- assign asset = site.static_files | where: "path", include.path | first -%}
+{{- include.path | relative_url -}}
+{%- if asset -%}?v={{ asset.modified_time | date: "%s" }}{%- endif -%}

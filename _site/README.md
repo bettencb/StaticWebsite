@@ -151,6 +151,16 @@ TouchControls.onModeChange(function(mode) { ... });
 
 In touch mode the raycaster sizes its canvas to the screen (`applyViewport()` in `raycaster.md`): portrait uses a 0.47 camera plane (about 50° field of view) and landscape keeps the desktop 0.66. Desktop stays a fixed 640×480.
 
+## Asset Versioning
+
+The game page loads its scripts and stylesheet through `_includes/asset-url.html`, which appends a version taken from each file's modification time, for example `game-map.js?v=1794985939`. The version changes only when that file changes, so a browser can never run a new page against an old cached script or stylesheet. This matters most with `jekyll serve`, which sends no cache headers and lets browsers keep old copies for days. Load any new game script or stylesheet the same way:
+
+```html
+<script src="{% include asset-url.html path='/assets/js/my-game.js' %}"></script>
+```
+
+If a page ever looks half-updated anyway, a hard reload (Ctrl+F5) bypasses the cache.
+
 ## Contact
 
 Questions, feedback, or just want to chat about the project?
