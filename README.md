@@ -10,6 +10,8 @@ The raycaster page is being built **strictly using AI assistance** (GitHub Copil
 
 You're a hacker dropped into a procedurally generated 3D facility. Find and crack every terminal before your nerve holds out.
 
+The game opens on a start screen that explains the controls and each terminal mini-game. Every run is timed, and the clock starts only when you press **START**.
+
 ### Controls
 
 | Key | Action |
@@ -66,6 +68,35 @@ map.renderGrid(document.getElementById('board'), function(x, y, tile) {
 | `renderMinimap(canvas, view)` | Scrolling canvas view for large maps |
 
 Load `game-map.js` before any script that uses it. It injects its own styles, so there is no stylesheet to link. The full list of cell options (`kind`, `label`, `accent`, `selected`, `target`, ...) is documented at the top of the file.
+
+## Reusable Start Screen
+
+Every game can open with the same instructions overlay, built by one shared module, `assets/js/game-start-screen.js`. It looks like the terminal overlay, shows over the game, and has a START button pinned at the bottom. Only the text changes from game to game:
+
+```js
+const startScreen = StartScreen.create({
+    title: 'MY GAME',
+    tagline: 'One line pitch.',
+    sections: [
+        { heading: 'CONTROLS', items: [['Arrows', 'Move'], 'A plain line of text'] },
+        { heading: 'MODES', intro: 'Optional paragraph.', stacked: true, items: [['EASY', 'Long text ...']] }
+    ],
+    notice: 'This game is timed. The clock starts when you press START.',
+    buttonLabel: 'START',
+    onStart: function() { beginTheRun(); }
+});
+startScreen.show();
+```
+
+| Option | Purpose |
+| --- | --- |
+| `title`, `tagline` | Heading and the one-line pitch under it |
+| `sections` | Instruction blocks: `heading`, `intro`, `items` and `stacked` |
+| `items` | Plain strings, or `[label, text]` pairs drawn as a highlighted label beside (or, when `stacked`, above) its text |
+| `notice` | Highlighted note pinned above the button, e.g. how the clock works |
+| `buttonLabel`, `onStart` | Button text, and the callback run once the screen has closed |
+
+`show()` / `hide()` / `isVisible()` control the screen, so a game can show it again for a new run. Start your timer and hand control to the player inside `onStart`, and ignore gameplay input while the screen is showing (the raycaster does this with a `START` game state). It reuses `.widget-container` and `.btn` from `game.css` and injects its own styles, so just load the script. All text is inserted as plain text, never HTML. The full option list is documented at the top of the file.
 
 ## Contact
 
