@@ -4,7 +4,7 @@ title: Home
 background_image: /assets/images/background-home_scaled.webp
 ---
 
-# Welcome To My Static Website!
+# Welcome to my Demo
 
 Your brand deserves more than a standard layout. I offer a comprehensive design and development service that covers everything from original graphic content to optimized static site architecture. 
 

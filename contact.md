@@ -9,14 +9,13 @@ background_image: /assets/images/background-bio_scaled.webp
 <div class="bio-container">
   <img src="{{ site.baseurl }}/assets/images/bio-pic_scaled.png" alt="Ashton" class="bio-photo">
   <p>
-    This is where the biography text goes. Since this is a static site,
-    it loads instantly!
+    I’m a Computer Engineering graduate from Kansas State University with a career focused on building enterprise-level software and web applications in the automotive space. Outside of full-stack development, I stay connected to my hardware roots by building custom microcontrollers and embedded systems as a hobby, alongside a passion for photography and videography—a creative side that pairs well with my wife’s work as a graphic design artist.
   </p>
 </div>
 
 ### Gallery
 Here is an example of a high quality photo scaled down for faster load times:
-![Zoo Monkey]({{ site.baseurl }}/assets/images/random-3.webp)
+![NM AZ Boarder]({{ site.baseurl }}/assets/images/random-3.webp)
 
 ### Interested?
 
