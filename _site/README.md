@@ -161,6 +161,17 @@ The game page loads its scripts and stylesheet through `_includes/asset-url.html
 
 If a page ever looks half-updated anyway, a hard reload (Ctrl+F5) bypasses the cache.
 
+## Development-Only Features
+
+Some things exist only outside production. "Production" means a build made with `JEKYLL_ENV=production`, which the deploy workflow sets only for `main`; every other build, including a plain `bundle exec jekyll serve`, is development. To preview exactly what production shows, run `JEKYLL_ENV=production bundle exec jekyll serve`.
+
+| Feature | Where | Production |
+| --- | --- | --- |
+| **Test Layout** link in the site navigation | `_includes/header.html` (also shown in the game's pause menu) | Hidden |
+| **CONTROLS** picker and `?controls=` override | `raycaster.md`, `game-touch-controls.js` | Hidden; touch or keyboard is auto-detected |
+
+The Test Layout page itself (`/qwen`) is still built in production; only the link to it is hidden. Gate a new development-only feature in a template with `{% if jekyll.environment != "production" %}`.
+
 ## Contact
 
 Questions, feedback, or just want to chat about the project?
