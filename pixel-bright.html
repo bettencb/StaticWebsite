@@ -1,0 +1,678 @@
+---
+layout: null
+title: Pixel Bright
+permalink: /pixel-bright/
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pixel Bright</title>
+  <style>
+    :root {
+      --bg-dark: #090a0f;
+      --board-bg: #13151f;
+      --board-border: #25293b;
+      --text-main: #f4f6fb;
+      --text-muted: #a6aec4;
+      --btn-bg: #1e2233;
+      --btn-hover: #2c324a;
+      --accent: #3b82f6;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    /* ---------------- START SCREEN ---------------- */
+    #start-screen {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100dvh;
+      padding: 20px;
+      overflow-y: auto;
+      background: radial-gradient(circle at top, #171a2b 0%, var(--bg-dark) 70%);
+    }
+
+    .intro-card {
+      max-width: 480px;
+      width: 100%;
+      background: var(--board-bg);
+      border: 1px solid var(--board-border);
+      border-radius: 20px;
+      padding: 28px 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      text-align: center;
+    }
+
+    .logo {
+      font-size: clamp(2rem, 6vw, 2.75rem);
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      margin: 0 0 8px 0;
+      background: linear-gradient(90deg, #ff3b5c, #ff9f1c, #ffe600, #2ee59d, #3b82f6, #c084fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .subtitle {
+      margin: 0 0 22px 0;
+      color: var(--text-muted);
+      font-size: 0.98rem;
+    }
+
+    .instructions {
+      text-align: left;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--board-border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin-bottom: 24px;
+      font-size: 0.95rem;
+      line-height: 1.5;
+    }
+
+    .instructions h2 {
+      margin: 0 0 10px 0;
+      font-size: 1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #ffffff;
+    }
+
+    .instructions ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--text-muted);
+    }
+
+    .instructions li {
+      margin-bottom: 8px;
+    }
+
+    .instructions li:last-child {
+      margin-bottom: 0;
+    }
+
+    .instructions strong {
+      color: var(--text-main);
+    }
+
+    .start-btn {
+      width: 100%;
+      padding: 15px 24px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #ffffff;
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      border: none;
+      border-radius: 14px;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(59, 130, 246, 0.35);
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+      touch-action: manipulation;
+    }
+
+    .start-btn:hover {
+      box-shadow: 0 10px 28px rgba(139, 92, 246, 0.45);
+    }
+
+    .start-btn:active {
+      transform: scale(0.98);
+    }
+
+    /* ---------------- GAME SCREEN ---------------- */
+    #game-screen {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100dvh;
+      display: none;
+      flex-direction: column;
+      background-color: var(--bg-dark);
+      touch-action: manipulation;
+    }
+
+    #game-screen.active {
+      display: flex;
+    }
+
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: rgba(19, 21, 31, 0.9);
+      border-bottom: 1px solid var(--board-border);
+      flex-shrink: 0;
+    }
+
+    .game-title {
+      font-weight: 800;
+      font-size: 1.1rem;
+      letter-spacing: 0.03em;
+      background: linear-gradient(90deg, #ff3b5c, #ffe600, #2ee59d, #3b82f6);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+    }
+
+    .control-btn {
+      padding: 9px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--board-border);
+      background: var(--btn-bg);
+      color: var(--text-main);
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.1s ease;
+      touch-action: manipulation;
+    }
+
+    .control-btn:hover {
+      background: var(--btn-hover);
+    }
+
+    .control-btn:active {
+      transform: scale(0.96);
+    }
+
+    .control-btn.exit-btn {
+      border-color: rgba(255, 59, 92, 0.4);
+      color: #ff7a90;
+    }
+
+    .board-wrapper {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+
+    .board {
+      width: min(94vw, calc(100dvh - 96px), 680px);
+      aspect-ratio: 1 / 1;
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      grid-template-rows: repeat(12, 1fr);
+      gap: 2px;
+      padding: 10px;
+      background: var(--board-bg);
+      border: 2px solid var(--board-border);
+      border-radius: 18px;
+      box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.8), 0 12px 40px rgba(0, 0, 0, 0.6);
+    }
+
+    .peg-cell {
+      padding: 0;
+      margin: 0;
+      border: none;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+      outline: none;
+    }
+
+    .peg-dot {
+      width: 34%;
+      height: 34%;
+      border-radius: 50%;
+      background-color: #040508;
+      border: 1px solid #2b2f42;
+      box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.9);
+      transition:
+        width 0.16s cubic-bezier(0.34, 1.56, 0.64, 1),
+        height 0.16s cubic-bezier(0.34, 1.56, 0.64, 1),
+        background-color 0.14s ease,
+        box-shadow 0.16s ease,
+        border-color 0.14s ease;
+    }
+
+    .peg-cell.lit .peg-dot {
+      width: 82%;
+      height: 82%;
+      border-color: rgba(255, 255, 255, 0.65);
+      background: radial-gradient(circle at 35% 32%, #ffffff 0%, var(--peg-color) 42%, var(--peg-color) 100%);
+      box-shadow:
+        0 0 8px var(--peg-color),
+        0 0 18px var(--peg-glow),
+        inset 0 0 4px rgba(255, 255, 255, 0.6);
+    }
+
+    /* ---------------- EXIT LOCK MODAL ---------------- */
+    #exit-modal {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(5, 6, 10, 0.82);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 100;
+    }
+
+    #exit-modal.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--board-bg);
+      border: 1px solid var(--board-border);
+      border-radius: 20px;
+      padding: 24px 20px;
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
+    }
+
+    .modal-card.shake {
+      animation: shake 0.35s ease;
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-6px); }
+      80% { transform: translateX(6px); }
+    }
+
+    .modal-card h2 {
+      margin: 0 0 8px 0;
+      font-size: 1.35rem;
+    }
+
+    .modal-subtitle {
+      margin: 0 0 14px 0;
+      font-size: 0.92rem;
+      color: var(--text-muted);
+    }
+
+    .pattern-hint {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--board-border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 16px;
+      font-size: 1.08rem;
+      font-weight: 700;
+      color: #ffe600;
+      letter-spacing: 0.02em;
+    }
+
+    .progress-dots {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .progress-slot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid var(--text-muted);
+      background: transparent;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .progress-slot.filled {
+      background: #2ee59d;
+      border-color: #2ee59d;
+      box-shadow: 0 0 8px rgba(46, 229, 157, 0.6);
+    }
+
+    .shape-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .shape-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: var(--btn-bg);
+      border: 1px solid var(--board-border);
+      border-radius: 14px;
+      cursor: pointer;
+      color: var(--text-main);
+      transition: background 0.12s ease, transform 0.1s ease, border-color 0.12s ease;
+      touch-action: manipulation;
+    }
+
+    .shape-btn:hover {
+      background: var(--btn-hover);
+      border-color: #4f5b82;
+    }
+
+    .shape-btn:active {
+      transform: scale(0.95);
+    }
+
+    .shape-btn svg {
+      width: 44px;
+      height: 44px;
+      display: block;
+    }
+
+    .modal-feedback {
+      min-height: 20px;
+      margin: 0 0 12px 0;
+      font-size: 0.9rem;
+      color: #ff6b81;
+    }
+
+    .cancel-btn {
+      width: 100%;
+      padding: 11px;
+      border-radius: 10px;
+      border: 1px solid var(--board-border);
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .cancel-btn:hover {
+      color: var(--text-main);
+      background: rgba(255, 255, 255, 0.05);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- START / INSTRUCTIONS SCREEN -->
+  <main id="start-screen">
+    <div class="intro-card">
+      <h1 class="logo">Pixel Bright</h1>
+      <p class="subtitle">Tap the dots to create glowing pixel art!</p>
+
+      <div class="instructions">
+        <h2>How to Play</h2>
+        <ul>
+          <li><strong>Light up the board:</strong> Tap or click any small black dot to light it up. Keep tapping the same dot to cycle through colors until it turns off again.</li>
+          <li><strong>Start fresh:</strong> Press the <strong>Clear</strong> button at any time to reset all dots back to black.</li>
+          <li><strong>Full-screen mode:</strong> Pressing <strong>Start</strong> opens the game in full screen.</li>
+          <li><strong>How to exit:</strong> Press the <strong>Exit</strong> button in full screen, read the spelled-out shape hint (for example: <em>Square, Triangle, Circle</em>), and press those shapes in that exact order.</li>
+        </ul>
+      </div>
+
+      <button id="start-btn" class="start-btn" type="button">Start Playing</button>
+    </div>
+  </main>
+
+  <!-- FULL-SCREEN GAME BOARD -->
+  <section id="game-screen" aria-label="Pixel Bright Game Board">
+    <header class="top-bar">
+      <span class="game-title">Pixel Bright</span>
+      <div class="controls">
+        <button id="clear-btn" class="control-btn" type="button">Clear</button>
+        <button id="exit-btn" class="control-btn exit-btn" type="button">Exit</button>
+      </div>
+    </header>
+
+    <div class="board-wrapper">
+      <div id="board" class="board" role="grid" aria-label="12 by 12 light peg grid"></div>
+    </div>
+  </section>
+
+  <!-- EXIT PATTERN LOCK MODAL -->
+  <div id="exit-modal" role="dialog" aria-modal="true" aria-labelledby="exit-modal-title">
+    <div id="modal-card" class="modal-card">
+      <h2 id="exit-modal-title">Exit Full Screen</h2>
+      <p class="modal-subtitle">Press the shapes in this order to exit:</p>
+      <div id="pattern-hint" class="pattern-hint"></div>
+
+      <div id="progress-dots" class="progress-dots" aria-hidden="true">
+        <span class="progress-slot"></span>
+        <span class="progress-slot"></span>
+        <span class="progress-slot"></span>
+      </div>
+
+      <div class="shape-grid">
+        <button class="shape-btn" type="button" data-shape="circle" aria-label="Circle">
+          <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5">
+            <circle cx="32" cy="32" r="22" fill="rgba(59, 130, 246, 0.2)" />
+          </svg>
+        </button>
+
+        <button class="shape-btn" type="button" data-shape="square" aria-label="Square">
+          <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5">
+            <rect x="12" y="12" width="40" height="40" rx="4" fill="rgba(46, 229, 157, 0.2)" />
+          </svg>
+        </button>
+
+        <button class="shape-btn" type="button" data-shape="triangle" aria-label="Triangle">
+          <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round">
+            <polygon points="32,10 55,52 9,52" fill="rgba(255, 159, 28, 0.2)" />
+          </svg>
+        </button>
+
+        <button class="shape-btn" type="button" data-shape="star" aria-label="Star">
+          <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round">
+            <polygon points="32,8 39,24 56,26 43,38 46,55 32,46 18,55 21,38 8,26 25,24" fill="rgba(192, 132, 252, 0.2)" />
+          </svg>
+        </button>
+      </div>
+
+      <p id="modal-feedback" class="modal-feedback" aria-live="polite"></p>
+      <button id="cancel-exit-btn" class="cancel-btn" type="button">Keep Playing</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const GRID_SIZE = 12;
+
+      // Color cycle: index 0 is OFF (small black dot)
+      const COLORS = [
+        null,
+        { name: "Red",    hex: "#ff2e4c", glow: "rgba(255, 46, 76, 0.75)" },
+        { name: "Orange", hex: "#ff8c00", glow: "rgba(255, 140, 0, 0.75)" },
+        { name: "Yellow", hex: "#ffe600", glow: "rgba(255, 230, 0, 0.75)" },
+        { name: "Green",  hex: "#00e676", glow: "rgba(0, 230, 118, 0.75)" },
+        { name: "Blue",   hex: "#2979ff", glow: "rgba(41, 121, 255, 0.8)" },
+        { name: "Purple", hex: "#d500f9", glow: "rgba(213, 0, 249, 0.75)" },
+        { name: "Pink",   hex: "#ff4081", glow: "rgba(255, 64, 129, 0.75)" },
+        { name: "White",  hex: "#ffffff", glow: "rgba(255, 255, 255, 0.85)" }
+      ];
+
+      const SHAPES = [
+        { id: "circle",   label: "Circle" },
+        { id: "square",   label: "Square" },
+        { id: "triangle", label: "Triangle" },
+        { id: "star",     label: "Star" }
+      ];
+
+      const startScreen = document.getElementById("start-screen");
+      const gameScreen = document.getElementById("game-screen");
+      const startBtn = document.getElementById("start-btn");
+      const clearBtn = document.getElementById("clear-btn");
+      const exitBtn = document.getElementById("exit-btn");
+      const board = document.getElementById("board");
+
+      const exitModal = document.getElementById("exit-modal");
+      const modalCard = document.getElementById("modal-card");
+      const patternHint = document.getElementById("pattern-hint");
+      const progressSlots = document.querySelectorAll(".progress-slot");
+      const shapeButtons = document.querySelectorAll(".shape-btn");
+      const modalFeedback = document.getElementById("modal-feedback");
+      const cancelExitBtn = document.getElementById("cancel-exit-btn");
+
+      let targetPattern = [];
+      let enteredIndex = 0;
+
+      // Build 12x12 grid
+      function buildBoard() {
+        const fragment = document.createDocumentFragment();
+        const totalCells = GRID_SIZE * GRID_SIZE;
+
+        for (let i = 0; i < totalCells; i++) {
+          const cell = document.createElement("button");
+          cell.type = "button";
+          cell.className = "peg-cell";
+          cell.dataset.colorIndex = "0";
+          cell.setAttribute("aria-label", "Dot off");
+
+          const dot = document.createElement("span");
+          dot.className = "peg-dot";
+
+          cell.appendChild(dot);
+          cell.addEventListener("click", () => cyclePeg(cell));
+          fragment.appendChild(cell);
+        }
+
+        board.appendChild(fragment);
+      }
+
+      // Advance a dot to the next color (or back to off)
+      function cyclePeg(cell) {
+        const currentIndex = parseInt(cell.dataset.colorIndex, 10);
+        const nextIndex = (currentIndex + 1) % COLORS.length;
+        applyPegColor(cell, nextIndex);
+      }
+
+      function applyPegColor(cell, colorIndex) {
+        cell.dataset.colorIndex = String(colorIndex);
+        const color = COLORS[colorIndex];
+
+        if (!color) {
+          cell.classList.remove("lit");
+          cell.style.removeProperty("--peg-color");
+          cell.style.removeProperty("--peg-glow");
+          cell.setAttribute("aria-label", "Dot off");
+        } else {
+          cell.classList.add("lit");
+          cell.style.setProperty("--peg-color", color.hex);
+          cell.style.setProperty("--peg-glow", color.glow);
+          cell.setAttribute("aria-label", color.name + " light");
+        }
+      }
+
+      function clearBoard() {
+        const cells = board.querySelectorAll(".peg-cell");
+        cells.forEach((cell) => applyPegColor(cell, 0));
+      }
+
+      // Fullscreen helpers (with graceful fallback for iOS Safari)
+      function enterFullscreen() {
+        const el = document.documentElement;
+        if (el.requestFullscreen) {
+          el.requestFullscreen().catch(() => {});
+        } else if (el.webkitRequestFullscreen) {
+          el.webkitRequestFullscreen();
+        }
+      }
+
+      function leaveFullscreen() {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+      }
+
+      // Exit pattern challenge
+      function generatePattern() {
+        const shuffled = [...SHAPES].sort(() => Math.random() - 0.5);
+        targetPattern = shuffled.slice(0, 3);
+        enteredIndex = 0;
+        patternHint.textContent = targetPattern.map((s) => s.label).join("  →  ");
+        modalFeedback.textContent = "";
+        updateProgressDots();
+      }
+
+      function updateProgressDots() {
+        progressSlots.forEach((slot, idx) => {
+          slot.classList.toggle("filled", idx < enteredIndex);
+        });
+      }
+
+      function openExitModal() {
+        generatePattern();
+        exitModal.classList.add("open");
+      }
+
+      function closeExitModal() {
+        exitModal.classList.remove("open");
+      }
+
+      function handleShapePress(shapeId) {
+        if (targetPattern[enteredIndex] && targetPattern[enteredIndex].id === shapeId) {
+          enteredIndex++;
+          modalFeedback.textContent = "";
+          updateProgressDots();
+
+          if (enteredIndex === targetPattern.length) {
+            closeExitModal();
+            leaveFullscreen();
+            gameScreen.classList.remove("active");
+            startScreen.style.display = "flex";
+          }
+        } else {
+          enteredIndex = 0;
+          updateProgressDots();
+          modalFeedback.textContent = "Wrong order — try again!";
+          modalCard.classList.remove("shake");
+          void modalCard.offsetWidth; // restart animation
+          modalCard.classList.add("shake");
+        }
+      }
+
+      // Event listeners
+      startBtn.addEventListener("click", () => {
+        startScreen.style.display = "none";
+        gameScreen.classList.add("active");
+        enterFullscreen();
+      });
+
+      clearBtn.addEventListener("click", clearBoard);
+      exitBtn.addEventListener("click", openExitModal);
+      cancelExitBtn.addEventListener("click", closeExitModal);
+
+      shapeButtons.forEach((btn) => {
+        btn.addEventListener("click", () => handleShapePress(btn.dataset.shape));
+      });
+
+      buildBoard();
+    })();
+  </script>
+</body>
+</html>
