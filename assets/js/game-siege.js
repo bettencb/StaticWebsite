@@ -684,6 +684,19 @@
             if (code === 'ArrowRight') { event.preventDefault(); handleSiegeMove(1, 0); }
             if (code === 'Space' || code === 'Enter') { event.preventDefault(); handleSiegeAttack(); }
             if (code === 'KeyW')       { event.preventDefault(); handleSiegeWait(); }
+        },
+        help: {
+            title: '\u2694\uFE0F Siege of the Spire',
+            summary: 'Command 3 heroes on a 5\u00D75 tactical grid to destroy 2 Stone Golems before they reach your base.',
+            entries: [
+                ['OBJECTIVE', 'Destroy both Stone Golems [G1, G2] (30 HP each) within 10 turns before either reaches Row 5 (Base) and keep at least one hero alive.'],
+                ['KNIGHT [1]', 'Symbol [K] | 32 HP | 14 DMG | Range 1 (cardinal) | Tank (-50% damage taken).'],
+                ['ARCHER [2]', 'Symbol [A] | 18 HP | 12 DMG | Range 3 (Manhattan) | Long-range sniper.'],
+                ['MAGE [3]', 'Symbol [M] | 16 HP | 18 DMG | Range 2 (includes diagonals) | AoE hits all golems in range at once.'],
+                ['CONTROLS', '1/2/3 or Tab = switch hero (free) | Arrows or click adjacent tile = move | Space/Enter or click golem = attack | W = wait | Q = quit.'],
+                ['TIPS', 'Bumping into a golem attacks it; stepping onto a teammate switches to them for free. Red \u2193 / \u26A0BASE markers preview golem moves.'],
+                ['STANCES', 'Golems rotate stances every 2 turns: AGGRESSIVE (+4 DMG), DEFENSIVE (-50% DMG taken), CHARGING (rushes 2 tiles South).']
+            ]
         }
     });
 })();

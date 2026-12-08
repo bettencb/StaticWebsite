@@ -200,6 +200,18 @@
          */
         handleKey: function(code, event) {
             if (code === 'Enter') submitCodebreaker();
+        },
+        help: {
+            title: '\u{1F512} Codebreaker',
+            summary: 'Crack a hidden 4-digit security code (0\u20139) within 10 attempts.',
+            entries: [
+                ['OBJECTIVE', 'Deduce the terminal\'s secret 4-digit code (digits 0\u20139; digits may repeat) before attempts run out.'],
+                ['CONTROLS', 'Type 4 digits and press Enter or click HACK. On touch, tap digits on the number pad (CLR = clear, \u232B = delete).'],
+                ['FEEDBACK', '\u{1F7E2} right digit & position  |  \u{1F7E1} right digit, wrong place  |  \u{1F534} digit not in code'],
+                ['LIMITS', '10 attempts per terminal. Running out locks the terminal until you quit (Q) and re-engage.'],
+                ['IN-GAME', 'Type "help" into the guess box and press HACK for quick tips inside the terminal log.'],
+                ['QUIT', 'Press Q (or click QUIT) at any time to leave the terminal.']
+            ]
         }
     });
 })();

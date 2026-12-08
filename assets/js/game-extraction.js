@@ -222,6 +222,17 @@
             if (code === 'ArrowDown')  { event.preventDefault(); handleExtractionMove(0, 1); }
             if (code === 'ArrowLeft')  { event.preventDefault(); handleExtractionMove(-1, 0); }
             if (code === 'ArrowRight') { event.preventDefault(); handleExtractionMove(1, 0); }
+        },
+        help: {
+            title: '\u{1F4E1} Data Extraction',
+            summary: 'Steer [P] on a 5\u00D75 grid to collect core [C] and reach exit [X] while avoiding drone [D].',
+            entries: [
+                ['OBJECTIVE', 'Move your agent [P] onto the data core [C] to pick it up ([P+C]), then reach exit [X] (bottom-right) within 10 turns.'],
+                ['CONTROLS', 'Arrow keys (\u2191 \u2193 \u2190 \u2192) or the on-screen directional buttons to move 1 tile per turn.'],
+                ['DRONE [D]', 'Patrols one fixed row or column (shown in the dashboard), moving 1 tile after every step you take and bouncing at edges.'],
+                ['FAILURE', 'Ending a move on the drone\'s tile, reaching [X] without [C], or exceeding 10 turns fails the extraction.'],
+                ['QUIT', 'Press Q (or click QUIT) to abort and re-engage the terminal to restart.']
+            ]
         }
     });
 })();
