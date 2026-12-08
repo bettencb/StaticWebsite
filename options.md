@@ -4,7 +4,7 @@ title: Options
 ---
 
 <div class="banner">
-  <h1>Aerial Drone Photography</h1>
+  <h1>Premium Static Website Solutions</h1>
 </div>
 
 <div class="cards-container">
@@ -58,8 +58,7 @@ title: Options
           title="Featured Drone Video"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           referrerpolicy="strict-origin-when-cross-origin"
-          allowfullscreen
-        ></iframe>
+          allowfullscreen></iframe>
       </div>
     </div>
   </div>
@@ -71,22 +70,22 @@ title: Options
   const prevBtn = document.querySelector('.carousel-btn.prev');
   const nextBtn = document.querySelector('.carousel-btn.next');
   let current = 0;
-
+  
   function showCard(index) {
     cards.forEach((card, i) => {
       card.classList.toggle('active', i === index);
     });
   }
-
+  
   prevBtn.addEventListener('click', () => {
     current = (current - 1 + cards.length) % cards.length;
     showCard(current);
   });
-
+  
   nextBtn.addEventListener('click', () => {
     current = (current + 1) % cards.length;
     showCard(current);
   });
-
+  
   showCard(current);
 </script>
