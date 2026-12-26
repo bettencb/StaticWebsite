@@ -526,8 +526,10 @@ title: Secure Vault Breaker 3D
      * @param {number} frameTime - Seconds elapsed since the last frame.
      */
     function updatePlayer(frameTime) {
-        let moveStep = player.moveSpeed * frameTime;
-        let rotStep = player.rotSpeed * frameTime;
+        // Touch steering is harder, so touch mode moves 10% slower and turns 25% slower.
+        const touch = TouchControls.isTouch();
+        let moveStep = player.moveSpeed * (touch ? 0.9 : 1) * frameTime;
+        let rotStep = player.rotSpeed * (touch ? 0.75 : 1) * frameTime;
   
         if (keys.ArrowUp) {
             if(worldMap.isFloor(Math.floor(player.x + player.dirX * moveStep), Math.floor(player.y))) player.x += player.dirX * moveStep;
