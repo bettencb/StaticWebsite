@@ -1,0 +1,765 @@
+/* Farm Time — Precision-Ag Inspired Minimal HUD & Cinematic Start Overlay */
+:root {
+  --glass-bg: rgba(16, 17, 15, 0.72);
+  --glass-border: rgba(235, 198, 120, 0.22);
+  --gold: #eab954;
+  --gold-bright: #ffe08a;
+  --crimson: #c7342c;
+  --green-ok: #5cd67d;
+  --text-main: #f5f2e8;
+  --text-muted: #b5ae9a;
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #14110c;
+  color: var(--text-main);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+#farm-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+#farm-canvas:active {
+  cursor: grabbing;
+}
+
+/* ---- CINEMATIC START OVERLAY ---- */
+#start-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 24px 24px 28px;
+  background: linear-gradient(180deg, rgba(16, 12, 8, 0.04) 0%, rgba(16, 12, 8, 0.08) 58%, rgba(12, 10, 7, 0.88) 100%);
+  transition: opacity 0.45s ease, visibility 0.45s ease;
+}
+#start-overlay.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.start-card {
+  max-width: 560px;
+  width: 100%;
+  text-align: center;
+}
+
+.start-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 8px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+}
+
+.start-title {
+  margin: 0 0 6px;
+  font-size: clamp(2.1rem, 5vw, 3.3rem);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #fffaf0;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.72);
+}
+
+.start-sub {
+  margin: 0 auto 16px;
+  max-width: 440px;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: #ebe3d0;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
+}
+
+#start-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 14px 36px;
+  border: 1px solid rgba(255, 224, 138, 0.55);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #c7342c 0%, #991f1b 100%);
+  color: #fffaf0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+#start-btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.1);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
+}
+#start-btn:active {
+  transform: translateY(0);
+}
+
+.start-keys-hint {
+  margin-top: 18px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+.start-keys-hint kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  margin: 0 2px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--text-main);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.76rem;
+}
+
+.site-home-link {
+  position: fixed;
+  top: 16px;
+  left: 18px;
+  z-index: 25;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(8px);
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.site-home-link:hover {
+  color: var(--gold-bright);
+  border-color: rgba(234, 185, 84, 0.55);
+}
+
+/* ---- ACTIVE HUD ---- */
+#hud-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+#hud-root.visible {
+  opacity: 1;
+}
+
+/* Top-Right Compact Toolbar */
+.hud-toolbar {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.hud-btn {
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  backdrop-filter: blur(8px);
+  color: var(--text-main);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.hud-btn:hover {
+  background: rgba(34, 33, 28, 0.88);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+.hud-btn.active {
+  background: rgba(168, 118, 28, 0.34);
+  border-color: rgba(242, 200, 96, 0.72);
+  color: var(--gold-bright);
+}
+
+/* Toast & Alert Banners (cleanly below the top toolbar — zero overlap!) */
+#hud-toast {
+  position: absolute;
+  top: 98px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-8px);
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(18, 19, 16, 0.88);
+  border: 1px solid rgba(234, 185, 84, 0.45);
+  color: var(--gold-bright);
+  font-size: 0.80rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+#hud-toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+#hud-alert {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  border-radius: 8px;
+  background: rgba(155, 30, 24, 0.90);
+  border: 1px solid rgba(255, 200, 120, 0.65);
+  color: #fffaf0;
+  font-size: 0.80rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+#hud-alert.show {
+  opacity: 1;
+}
+
+/* Bottom-Left Field Radar & Harvest Progress */
+.hud-panel {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  padding: 10px 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.hud-bottom-left {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#hud-minimap {
+  width: 96px;
+  height: 96px;
+  border-radius: 8px;
+  border: 1px solid rgba(234, 185, 84, 0.28);
+  display: block;
+}
+
+.field-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 118px;
+}
+.stat-crop {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.stat-big {
+  font-size: 1.45rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+  color: #fffaf0;
+}
+.stat-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.stat-tags {
+  display: flex;
+  gap: 6px;
+  margin-top: 3px;
+}
+.stat-pill {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #ded6c2;
+}
+
+/* Bottom-Right Precision-Ag Telemetry Cluster */
+.hud-bottom-right {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.telemetry-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 82px;
+}
+.telemetry-cell.tank {
+  min-width: 138px;
+}
+.tel-label {
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.tel-val {
+  font-size: 1.48rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  color: #fffaf0;
+}
+.tel-unit {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-left: 3px;
+}
+.bar-track {
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  margin-top: 5px;
+}
+.bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #c98e2d, #f2cc68);
+  transition: width 0.12s linear;
+}
+#hud-rpm-bar {
+  background: linear-gradient(90deg, #4fa866, #eab954);
+}
+.telemetry-cell.tank.warn .tel-val {
+  color: #ffbe4f;
+}
+.telemetry-cell.tank.full .tel-val {
+  color: #ff5c4d;
+}
+.telemetry-cell.tank.full .bar-fill {
+  background: #e03c32;
+}
+
+/* Controls Help Modal */
+#help-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 9, 7, 0.72);
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+}
+#help-modal.open {
+  display: flex;
+}
+.help-card {
+  max-width: 460px;
+  width: 92%;
+  padding: 22px 24px;
+  border-radius: 14px;
+  background: rgba(20, 20, 17, 0.96);
+  border: 1px solid rgba(234, 185, 84, 0.36);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+}
+.help-card h3 {
+  margin: 0 0 14px;
+  font-size: 1.05rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.help-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 16px;
+  font-size: 0.84rem;
+  align-items: center;
+}
+.help-grid kbd {
+  padding: 3px 7px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.76rem;
+  color: var(--gold-bright);
+  text-align: center;
+}
+.help-footer {
+  margin-top: 18px;
+  text-align: right;
+}
+
+/* Full Screen Icon Button in Top-Right Toolbar */
+.hud-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 9px;
+  min-width: 34px;
+}
+.hud-btn-icon .fs-exit {
+  display: none;
+}
+.hud-btn-icon.is-fullscreen .fs-enter {
+  display: none;
+}
+.hud-btn-icon.is-fullscreen .fs-exit {
+  display: block;
+}
+.hud-btn-icon.is-fullscreen {
+  background: rgba(168, 118, 28, 0.34);
+  border-color: rgba(242, 200, 96, 0.72);
+  color: var(--gold-bright);
+}
+.hud-btn-icon.hidden-unsupported {
+  display: none;
+}
+
+/* Dev-Only TouchControls Mode Picker Restyled to Farm Time Theme */
+#start-mode-picker:empty {
+  display: none;
+}
+#start-mode-picker {
+  margin-top: 14px;
+}
+#start-mode-picker .tc-picker {
+  margin: 0;
+  font-family: inherit;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  gap: 6px;
+}
+#start-mode-picker .tc-picker-label {
+  letter-spacing: 0.14em;
+  color: var(--gold);
+  font-weight: 700;
+}
+#start-mode-picker .tc-pick {
+  min-height: 32px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(18, 19, 16, 0.72);
+  color: var(--text-main);
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+#start-mode-picker .tc-pick.tc-picked {
+  background: linear-gradient(135deg, #d49b34 0%, #a8741d 100%);
+  border-color: var(--gold-bright);
+  color: #15120c;
+}
+
+/* Help Modal Mode Switching */
+#help-grid-touch {
+  display: none;
+}
+.touch-mode #help-grid-keyboard {
+  display: none;
+}
+.touch-mode #help-grid-touch {
+  display: grid;
+}
+
+/* ---- TABLET & TOUCH SCREEN CONTROLS (Active whenever html.touch-mode is set) ---- */
+#touch-controls-layer {
+  display: none;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+  --ft-stick: clamp(128px, 24vmin, 168px);
+  -webkit-touch-callout: none;
+}
+.touch-mode #touch-controls-layer {
+  display: block;
+}
+
+/* Hide duplicate desktop buttons in touch mode; keep Straw, Crop, Lighting, Sound, ?, Fullscreen */
+.touch-mode .hud-desktop-only {
+  display: none;
+}
+
+/* Reposition HUD panels cleanly in touch mode so lower-left & lower-right are 100% unobstructed for thumbs! */
+.touch-mode .hud-bottom-left {
+  left: calc(14px + env(safe-area-inset-left, 0px));
+  top: calc(56px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+  padding: 7px 10px;
+  gap: 9px;
+}
+.touch-mode #hud-minimap {
+  width: 68px;
+  height: 68px;
+}
+.touch-mode .field-stats {
+  min-width: 96px;
+}
+.touch-mode .stat-big {
+  font-size: 1.18rem;
+}
+
+.touch-mode .hud-bottom-right {
+  left: 50%;
+  right: auto;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  padding: 8px 12px;
+  gap: 12px;
+}
+.touch-mode .telemetry-cell {
+  min-width: 68px;
+}
+.touch-mode .telemetry-cell.tank {
+  min-width: 112px;
+}
+.touch-mode .tel-val {
+  font-size: 1.24rem;
+}
+.touch-mode .hud-toolbar {
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: calc(14px + env(safe-area-inset-right, 0px));
+}
+.touch-mode .hud-btn {
+  padding: 8px 12px;
+  font-size: 0.8rem;
+  min-height: 38px;
+}
+
+/* Large floating thumbstick capture zone (lower-left quadrant, just like raycaster's tc-zone!) */
+#touch-zone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 44%;
+  height: 52%;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+#touch-base {
+  position: absolute;
+  left: calc(24px + env(safe-area-inset-left, 0px));
+  bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  width: var(--ft-stick);
+  height: var(--ft-stick);
+  border-radius: 50%;
+  background: rgba(16, 17, 15, 0.48);
+  border: 2px solid rgba(234, 185, 84, 0.50);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.42), inset 0 0 18px rgba(234, 185, 84, 0.10);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  opacity: 0.78;
+  transition: opacity 0.15s ease, border-color 0.15s ease;
+}
+#touch-base.tc-live {
+  opacity: 1;
+  border-color: rgba(255, 224, 138, 0.88);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.52), 0 0 22px rgba(234, 185, 84, 0.28);
+}
+
+.ft-tc-arrow {
+  position: absolute;
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-color: transparent;
+  opacity: 0.65;
+}
+.ft-tc-up    { top: 10px; left: 50%; margin-left: -7px; border-width: 0 7px 10px 7px; border-bottom-color: var(--gold); }
+.ft-tc-down  { bottom: 10px; left: 50%; margin-left: -7px; border-width: 10px 7px 0 7px; border-top-color: var(--gold); }
+.ft-tc-left  { left: 10px; top: 50%; margin-top: -7px; border-width: 7px 10px 7px 0; border-right-color: var(--gold); }
+.ft-tc-right { right: 10px; top: 50%; margin-top: -7px; border-width: 7px 0 7px 10px; border-left-color: var(--gold); }
+
+#touch-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--ft-stick) * 0.40);
+  height: calc(var(--ft-stick) * 0.40);
+  margin: calc(var(--ft-stick) * -0.20) 0 0 calc(var(--ft-stick) * -0.20);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #ffe28c 0%, #d4982c 62%, #8d5c14 100%);
+  border: 2px solid rgba(255, 240, 195, 0.85);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.55);
+}
+
+/* Ergonomic Right-Thumb Action Arc (Header primary + Cart, Auger, Cam satellites) */
+#touch-actions {
+  position: absolute;
+  right: calc(22px + env(safe-area-inset-right, 0px));
+  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+  width: 210px;
+  height: 196px;
+  pointer-events: none;
+}
+
+.ft-tc-btn {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 50%;
+  border: 2px solid rgba(234, 185, 84, 0.50);
+  background: rgba(16, 17, 15, 0.70);
+  backdrop-filter: blur(8px);
+  color: var(--text-main);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.ft-tc-btn.tc-pressed {
+  transform: scale(0.92);
+}
+.ft-tc-lbl {
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.10em;
+  line-height: 1;
+}
+.ft-tc-val {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  line-height: 1;
+}
+
+/* Primary HEADER Button (big right-thumb anchor) */
+.ft-tc-primary {
+  right: 4px;
+  bottom: 4px;
+  width: 86px;
+  height: 86px;
+}
+.ft-tc-primary .ft-tc-lbl {
+  font-size: 0.74rem;
+}
+.ft-tc-primary .ft-tc-val {
+  font-size: 0.76rem;
+}
+
+/* Satellite Action Buttons arranged cleanly in an ergonomic arc around HEADER */
+.ft-tc-sub {
+  width: 64px;
+  height: 64px;
+}
+#tc-btn-auger {
+  right: 102px;
+  bottom: 12px;
+}
+#tc-btn-cart {
+  right: 92px;
+  bottom: 90px;
+}
+#tc-btn-cam {
+  right: 12px;
+  bottom: 106px;
+}
+
+/* Active & Urgent States */
+.ft-tc-btn.active {
+  background: rgba(186, 130, 28, 0.46);
+  border-color: var(--gold-bright);
+  color: #fffaf0;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5), 0 0 18px rgba(234, 185, 84, 0.42);
+}
+.ft-tc-btn.active .ft-tc-val {
+  color: var(--gold-bright);
+}
+.ft-tc-btn.urgent {
+  border-color: #ff9c42;
+  background: rgba(185, 42, 28, 0.76);
+  animation: ft-tc-pulse 1.1s ease-in-out infinite;
+}
+.ft-tc-btn.urgent .ft-tc-val {
+  color: #ffe28c;
+}
+
+@keyframes ft-tc-pulse {
+  50% { box-shadow: 0 0 26px rgba(255, 165, 60, 0.85); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ft-tc-btn.urgent { animation: none; }
+}
+
+/* Narrow / Phone Portrait Safety Adjustment */
+@media (max-width: 640px) {
+  .touch-mode .hud-bottom-right {
+    bottom: auto;
+    top: calc(56px + env(safe-area-inset-top, 0px));
+    left: auto;
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    transform: none;
+    gap: 8px;
+    padding: 6px 9px;
+  }
+  .touch-mode .telemetry-cell.tank { min-width: 88px; }
+  .touch-mode #hud-minimap { width: 54px; height: 54px; }
+  #touch-controls-layer { --ft-stick: 122px; }
+}
+
+#webgl-error {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: #14110c;
+  color: #f5d89c;
+  padding: 24px;
+  text-align: center;
+  font-size: 1.05rem;
+}

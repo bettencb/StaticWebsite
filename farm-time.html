@@ -1,0 +1,193 @@
+---
+layout: null
+title: Farm Time
+permalink: /farm-time/
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Farm Time — Harvest Simulator</title>
+  <link rel="icon" type="image/png" href="{{ '/assets/images/hover_emblem.png' | relative_url }}">
+  <link rel="stylesheet" href="{% include asset-url.html path='/assets/css/farm-time.css' %}">
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-SD1ZRQ75Y9"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-SD1ZRQ75Y9');
+  </script>
+</head>
+<body>
+  <canvas id="farm-canvas"></canvas>
+
+  <a class="site-home-link" href="{{ '/' | relative_url }}">&larr; bettencourt.dev</a>
+
+  <!-- Cinematic Live-Background Start Overlay -->
+  <div id="start-overlay">
+    <div class="start-card">
+      <div class="start-eyebrow">Class-9 Rotary Harvester</div>
+      <h1 class="start-title">FARM TIME</h1>
+      <p class="start-sub">Drop the 35-foot draper header, feel the rear-wheel swing, and carve clean golden swaths across late-summer prairie farmland.</p>
+      <button id="start-btn" type="button">Start Harvest</button>
+      <div id="start-mode-picker"></div>
+      <div id="start-keys-hint" class="start-keys-hint">
+        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive &nbsp;&middot;&nbsp;
+        <kbd>Space</kbd> Header &nbsp;&middot;&nbsp;
+        <kbd>C</kbd> Camera &nbsp;&middot;&nbsp;
+        <kbd>G</kbd> Grain Cart &nbsp;&middot;&nbsp;
+        <kbd>O</kbd> Auger &nbsp;&middot;&nbsp;
+        <kbd>F</kbd> Fullscreen
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal Precision-Ag HUD -->
+  <div id="hud-root">
+    <div id="hud-alert"></div>
+    <div id="hud-toast"></div>
+
+    <div class="hud-toolbar">
+      <button id="btn-cam" class="hud-btn hud-desktop-only" type="button" title="Cycle Camera [C]">Cam</button>
+      <button id="btn-header" class="hud-btn hud-desktop-only" type="button" title="Raise/Lower Header [Space]">Header</button>
+      <button id="btn-cart" class="hud-btn hud-desktop-only" type="button" title="Call Grain Cart Alongside [G]">Grain Cart</button>
+      <button id="btn-auger" class="hud-btn hud-desktop-only" type="button" title="Swing Unloading Auger [O]">Auger</button>
+      <button id="btn-straw" class="hud-btn" type="button" title="Toggle Chopper Spread / Windrow [M]">Straw</button>
+      <button id="btn-crop" class="hud-btn" type="button" title="Switch Crop [1/2/3]">Crop</button>
+      <button id="btn-time" class="hud-btn" type="button" title="Cycle Time of Day [T]">Lighting</button>
+      <button id="btn-mute" class="hud-btn" type="button" title="Mute / Unmute Audio">Sound: On</button>
+      <button id="btn-help" class="hud-btn" type="button" title="Controls">?</button>
+      <button id="btn-fullscreen" class="hud-btn hud-btn-icon" type="button" title="Enter Full Screen [F]" aria-label="Enter Full Screen" aria-pressed="false">
+        <svg class="fs-icon fs-enter" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 3 21 3 21 9"></polyline>
+          <polyline points="9 21 3 21 3 15"></polyline>
+          <line x1="21" y1="3" x2="14" y2="10"></line>
+          <line x1="3" y1="21" x2="10" y2="14"></line>
+        </svg>
+        <svg class="fs-icon fs-exit" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="4 14 10 14 10 20"></polyline>
+          <polyline points="20 10 14 10 14 4"></polyline>
+          <line x1="14" y1="10" x2="21" y2="3"></line>
+          <line x1="3" y1="21" x2="10" y2="14"></line>
+        </svg>
+      </button>
+    </div>
+
+    <div class="hud-bottom-left hud-panel">
+      <canvas id="hud-minimap" width="128" height="128"></canvas>
+      <div class="field-stats">
+        <div id="hud-crop-name" class="stat-crop">Winter Wheat</div>
+        <div id="hud-harvest-pct" class="stat-big">0.0%</div>
+        <div id="hud-acres" class="stat-sub">0.00 / 4.2 ac</div>
+        <div class="stat-tags">
+          <span id="hud-header-status" class="stat-pill">CUTTING</span>
+          <span id="hud-straw-status" class="stat-pill">SPREAD</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-bottom-right hud-panel">
+      <div class="telemetry-cell">
+        <div class="tel-label">Ground Speed</div>
+        <div><span id="hud-speed" class="tel-val">0.0</span><span class="tel-unit">MPH</span></div>
+        <div class="stat-sub">Rear-Steer</div>
+      </div>
+      <div class="telemetry-cell">
+        <div class="tel-label">Engine RPM</div>
+        <div><span id="hud-rpm" class="tel-val">1380</span></div>
+        <div class="bar-track"><div id="hud-rpm-bar" class="bar-fill"></div></div>
+      </div>
+      <div id="hud-tank-box" class="telemetry-cell tank">
+        <div class="tel-label">Grain Tank</div>
+        <div><span id="hud-tank-pct" class="tel-val">16%</span></div>
+        <div id="hud-tank-bu" class="stat-sub">68 / 420 bu</div>
+        <div class="bar-track"><div id="hud-tank-bar" class="bar-fill"></div></div>
+      </div>
+    </div>
+
+    <!-- Tablet / Touch Screen Controls (shown automatically in html.touch-mode, matching raycaster pattern) -->
+    <div id="touch-controls-layer" aria-label="Touch Controls">
+      <div id="touch-zone">
+        <div id="touch-base">
+          <span class="ft-tc-arrow ft-tc-up"></span>
+          <span class="ft-tc-arrow ft-tc-down"></span>
+          <span class="ft-tc-arrow ft-tc-left"></span>
+          <span class="ft-tc-arrow ft-tc-right"></span>
+          <div id="touch-knob"></div>
+        </div>
+      </div>
+
+      <div id="touch-actions">
+        <button id="tc-btn-cam" class="ft-tc-btn ft-tc-sub" type="button" aria-label="Cycle Camera">
+          <span class="ft-tc-lbl">CAM</span>
+          <span id="tc-cam-val" class="ft-tc-val">Chase</span>
+        </button>
+        <button id="tc-btn-cart" class="ft-tc-btn ft-tc-sub" type="button" aria-label="Call Grain Cart">
+          <span class="ft-tc-lbl">CART</span>
+          <span id="tc-cart-val" class="ft-tc-val">Call</span>
+        </button>
+        <button id="tc-btn-auger" class="ft-tc-btn ft-tc-sub" type="button" aria-label="Toggle Unloading Auger">
+          <span class="ft-tc-lbl">AUGER</span>
+          <span id="tc-auger-val" class="ft-tc-val">In</span>
+        </button>
+        <button id="tc-btn-header" class="ft-tc-btn ft-tc-primary active" type="button" aria-label="Raise or Lower Header">
+          <span class="ft-tc-lbl">HEADER</span>
+          <span id="tc-header-val" class="ft-tc-val">ON</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controls Reference Modal -->
+  <div id="help-modal">
+    <div class="help-card">
+      <h3>Combine Operator Controls</h3>
+      <div id="help-grid-keyboard" class="help-grid">
+        <kbd>W / S / &uarr; / &darr;</kbd><span>Hydrostatic forward &amp; reverse</span>
+        <kbd>A / D / &larr; / &rarr;</kbd><span>Hydraulic rear-wheel steering</span>
+        <kbd>Space / H</kbd><span>Lower / raise 35-ft draper header</span>
+        <kbd>G</kbd><span>Call grain cart tractor alongside (unload on the go)</span>
+        <kbd>O</kbd><span>Swing unloading auger out / in</span>
+        <kbd>M</kbd><span>Toggle rear chopper spread vs. straw windrow</span>
+        <kbd>C</kbd><span>Cycle camera (Chase / Operator Cab / Header / Aerial)</span>
+        <kbd>Mouse Drag / Wheel</kbd><span>Free orbit &amp; zoom camera</span>
+        <kbd>T</kbd><span>Cycle time of day (Golden Hour / Afternoon / Sunset / Morning)</span>
+        <kbd>1 / 2 / 3</kbd><span>Switch crop (Winter Wheat / Malting Barley / Dry Corn)</span>
+        <kbd>L</kbd><span>Toggle LED cab work lights &amp; roof beacons</span>
+        <kbd>F</kbd><span>Toggle full screen</span>
+        <kbd>N / R</kbd><span>Fresh uncut field / reset combine to headland</span>
+      </div>
+      <div id="help-grid-touch" class="help-grid">
+        <kbd>Left Stick</kbd><span>Touch &amp; drag anywhere in lower-left: up/down drive, left/right rear-steer</span>
+        <kbd>HEADER</kbd><span>Lower / raise 35-ft draper header &amp; pickup reel</span>
+        <kbd>CART</kbd><span>Call grain cart tractor alongside to unload on the go</span>
+        <kbd>AUGER</kbd><span>Swing unloading auger out / in to pour grain</span>
+        <kbd>CAM</kbd><span>Cycle Chase, Operator Cab, Header Close-Up &amp; Aerial cameras</span>
+        <kbd>Drag / Pinch</kbd><span>Drag open screen to orbit camera; pinch with two fingers to zoom</span>
+        <kbd>Top Bar</kbd><span>Switch Straw mode, Crop, Lighting, Audio, or Full Screen</span>
+      </div>
+      <div class="help-footer">
+        <button id="help-close" class="hud-btn" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="webgl-error"></div>
+
+  <script>
+    // Dev-only CONTROLS picker and ?controls= override, matching raycaster.md.
+    // Production (JEKYLL_ENV=production on main) auto-detects and follows touch or keyboard.
+    window.TouchControlsConfig = { allowOverride: {% if jekyll.environment == "production" %}false{% else %}true{% endif %} };
+  </script>
+  <script src="{% include asset-url.html path='/assets/js/game-touch-controls.js' %}"></script>
+  <script src="{% include asset-url.html path='/assets/js/farm-time/math.js' %}"></script>
+  <script src="{% include asset-url.html path='/assets/js/farm-time/textures.js' %}"></script>
+  <script src="{% include asset-url.html path='/assets/js/farm-time/field.js' %}"></script>
+  <script src="{% include asset-url.html path='/assets/js/farm-time/geometry.js' %}"></script>
+  <script src="{% include asset-url.html path='/assets/js/farm-time/shaders.js' %}"></script>
+  <script src="{% include asset-url.html path='/assets/js/farm-time/audio.js' %}"></script>
+  <script src="{% include asset-url.html path='/assets/js/farm-time/engine.js' %}"></script>
+</body>
+</html>
