@@ -14,7 +14,11 @@
     wheat: {
       id: 'wheat',
       name: 'Winter Wheat',
+      gradeName: 'US #1 Hard Red Winter Wheat',
       yieldBuPerAcre: 84,
+      cashPricePerBu: 6.45,
+      stdTestWeight: 60.0,
+      baseMoisture: 13.5,
       stalkHeight: 1.08,
       stubbleHeight: 0.20,
       baseColor: [0.68, 0.45, 0.14],
@@ -28,7 +32,11 @@
     barley: {
       id: 'barley',
       name: 'Malting Barley',
+      gradeName: 'US #1 Two-Row Malting Barley',
       yieldBuPerAcre: 102,
+      cashPricePerBu: 5.90,
+      stdTestWeight: 48.0,
+      baseMoisture: 13.0,
       stalkHeight: 0.96,
       stubbleHeight: 0.17,
       baseColor: [0.74, 0.61, 0.31],
@@ -42,7 +50,11 @@
     corn: {
       id: 'corn',
       name: 'Dry Field Corn',
+      gradeName: 'US #2 Yellow Dent Corn',
       yieldBuPerAcre: 205,
+      cashPricePerBu: 4.65,
+      stdTestWeight: 56.0,
+      baseMoisture: 15.0,
       stalkHeight: 1.82,
       stubbleHeight: 0.28,
       baseColor: [0.56, 0.44, 0.24],
@@ -319,27 +331,65 @@
       return sqMeters / 4046.8564;
     }
 
+    // Harvest field cleanly in realistic north-south swaths up to a target percentage (used by tests & verification)
+    harvestToPercent(targetPct) {
+      const N = this.size;
+      const data = this.data;
+      const goal = Math.floor((Math.min(100, Math.max(0, targetPct)) / 100) * this.totalFarmableTexels);
+      let newlyCut = 0;
+      for (let ix = 0; ix < N && this.harvestedTexels < goal; ix++) {
+        const stripe = Math.floor(ix / 28);
+        const rutCol = (ix % 28 === 7 || ix % 28 === 20);
+        for (let iz = 0; iz < N && this.harvestedTexels < goal; iz++) {
+          const idx = (iz * N + ix) * 4;
+          if (data[idx + 3] < 128) continue;
+          if (data[idx] > 12) {
+            data[idx] = 0;
+            data[idx + 1] = (ix % 28 > 10 && ix % 28 < 17) ? 165 : 105;
+            if (rutCol) data[idx + 2] = 148;
+            this.harvestedTexels++;
+            newlyCut++;
+          }
+        }
+      }
+      const gl = this.gl;
+      gl.bindTexture(gl.TEXTURE_2D, this.texture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      this.dirty = false;
+      this.resetDirtyRect();
+      return newlyCut * this.texelSize * this.texelSize;
+    }
+
     // Draw crisp live field coverage radar to a 2D canvas
-    renderMinimap(ctx, w, h, combine, cart) {
+    renderMinimap(ctx, w, h, combine, cart, truck) {
       ctx.clearRect(0, 0, w, h);
       // Dark carbon background
       ctx.fillStyle = '#141714';
       ctx.fillRect(0, 0, w, h);
 
+      // Clip gently inside a 2px margin so edge features (pond/truck) never bleed past rounded border
+      const pad = 3;
+      const iw = w - pad * 2;
+      const ih = h - pad * 2;
+      const toX = (wx) => pad + ((wx + this.halfExtent) / (this.halfExtent * 2)) * iw;
+      const toZ = (wz) => pad + ((wz + this.halfExtent) / (this.halfExtent * 2)) * ih;
+
       // Sample every 4th texel for fast crisp rendering
       const step = 4;
       const N = this.size;
       const data = this.data;
-      const sx = w / N;
-      const sy = h / N;
+      const sx = iw / N;
+      const sy = ih / N;
 
-      // Pond silhouette on radar
+      // Pond silhouette on radar (clamped cleanly inside frame)
       const { WORLD } = FT.Math;
-      const px = ((WORLD.POND_X + this.halfExtent) / (this.halfExtent * 2)) * w;
-      const pz = ((WORLD.POND_Z + this.halfExtent) / (this.halfExtent * 2)) * h;
+      const px = Math.min(w - pad - 4, toX(WORLD.POND_X));
+      const pz = toZ(WORLD.POND_Z);
       ctx.fillStyle = 'rgba(52, 108, 128, 0.55)';
       ctx.beginPath();
-      ctx.ellipse(px, pz, (WORLD.POND_RX / (this.halfExtent * 2)) * w, (WORLD.POND_RZ / (this.halfExtent * 2)) * h, 0, 0, Math.PI * 2);
+      ctx.ellipse(px, pz, (WORLD.POND_RX / (this.halfExtent * 2)) * iw, (WORLD.POND_RZ / (this.halfExtent * 2)) * ih, 0, 0, Math.PI * 2);
       ctx.fill();
 
       // Field uncut vs harvested
@@ -349,41 +399,50 @@
           if (data[idx + 3] < 128) continue;
           const uncut = data[idx] > 40;
           ctx.fillStyle = uncut ? '#cfa042' : '#4a3d24';
-          ctx.fillRect(ix * sx, iz * sy, step * sx + 0.6, step * sy + 0.6);
+          ctx.fillRect(pad + ix * sx, pad + iz * sy, step * sx + 0.6, step * sy + 0.6);
         }
+      }
+
+      // Semi Grain Truck marker parked on south country road
+      if (truck) {
+        const tx = Math.max(pad + 4, Math.min(w - pad - 4, toX(truck.x)));
+        const tz = Math.max(pad + 4, Math.min(h - pad - 4, toZ(truck.z)));
+        ctx.fillStyle = '#c8d4e2';
+        ctx.strokeStyle = '#1b345c';
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(tx - 5, tz - 2, 10, 4);
+        ctx.strokeRect(tx - 5, tz - 2, 10, 4);
       }
 
       // Grain cart marker
       if (cart) {
-        const gx = ((cart.x + this.halfExtent) / (this.halfExtent * 2)) * w;
-        const gz = ((cart.z + this.halfExtent) / (this.halfExtent * 2)) * h;
+        const gx = Math.max(pad + 3, Math.min(w - pad - 3, toX(cart.x)));
+        const gz = Math.max(pad + 3, Math.min(h - pad - 3, toZ(cart.z)));
         ctx.fillStyle = '#4ad17c';
         ctx.strokeStyle = '#0e1610';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(gx, gz, 4, 0, Math.PI * 2);
+        ctx.arc(gx, gz, 3.8, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
 
       // Combine position & heading arrow + header bar
       if (combine) {
-        const cx = ((combine.x + this.halfExtent) / (this.halfExtent * 2)) * w;
-        const cz = ((combine.z + this.halfExtent) / (this.halfExtent * 2)) * h;
+        const cx = Math.max(pad + 4, Math.min(w - pad - 4, toX(combine.x)));
+        const cz = Math.max(pad + 4, Math.min(h - pad - 4, toZ(combine.z)));
         ctx.save();
         ctx.translate(cx, cz);
         ctx.rotate(combine.yaw);
-        // Header bar (10.6m wide)
-        const hw = (10.6 / (this.halfExtent * 2)) * w;
+        const hw = (10.6 / (this.halfExtent * 2)) * iw;
         ctx.strokeStyle = '#ffe27a';
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.moveTo(-hw * 0.5, -4);
         ctx.lineTo(hw * 0.5, -4);
         ctx.stroke();
-        // Combine body
         ctx.fillStyle = '#e03a32';
-        ctx.fillRect(-3.2, -3.5, 6.4, 8.5);
+        ctx.fillRect(-3.0, -3.5, 6.0, 8.2);
         ctx.restore();
       }
     }

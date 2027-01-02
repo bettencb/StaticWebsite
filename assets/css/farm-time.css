@@ -152,7 +152,11 @@ html, body {
   font-size: 0.78rem;
   font-weight: 600;
   letter-spacing: 0.05em;
-  transition: color 0.15s ease, border-color 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease, opacity 0.3s ease;
+}
+body.cashout-cinema .site-home-link {
+  opacity: 0;
+  pointer-events: none;
 }
 .site-home-link:hover {
   color: var(--gold-bright);
@@ -203,9 +207,14 @@ html, body {
   color: var(--gold-bright);
 }
 .hud-btn.active {
-  background: rgba(168, 118, 28, 0.34);
-  border-color: rgba(242, 200, 96, 0.72);
-  color: var(--gold-bright);
+  background: linear-gradient(135deg, #f1c75c 0%, #d49b2c 100%);
+  border-color: #ffe28c;
+  color: #1a140c;
+  font-weight: 700;
+}
+.hud-btn.active:hover {
+  background: linear-gradient(135deg, #f7d26e 0%, #dfaa39 100%);
+  color: #120d07;
 }
 
 /* Toast & Alert Banners (cleanly below the top toolbar — zero overlap!) */
@@ -708,15 +717,16 @@ html, body {
   bottom: 106px;
 }
 
-/* Active & Urgent States */
+/* Active & Urgent States (High-Contrast Dark Espresso on Solid Gold!) */
 .ft-tc-btn.active {
-  background: rgba(186, 130, 28, 0.46);
-  border-color: var(--gold-bright);
-  color: #fffaf0;
+  background: linear-gradient(145deg, #f1c85d 0%, #cf9528 100%);
+  border-color: #ffe69e;
+  color: #1a140c;
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.5), 0 0 18px rgba(234, 185, 84, 0.42);
 }
 .ft-tc-btn.active .ft-tc-val {
-  color: var(--gold-bright);
+  color: #3a290e;
+  font-weight: 700;
 }
 .ft-tc-btn.urgent {
   border-color: #ff9c42;
@@ -748,6 +758,322 @@ html, body {
   .touch-mode .telemetry-cell.tank { min-width: 88px; }
   .touch-mode #hud-minimap { width: 54px; height: 54px; }
   #touch-controls-layer { --ft-stick: 122px; }
+}
+
+/* ---- 90% HARVEST CASH-OUT CTA BUTTON ---- */
+#cashout-btn {
+  position: absolute;
+  top: 58px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-10px);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 20px 9px 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 226, 138, 0.85);
+  background: linear-gradient(135deg, rgba(28, 96, 52, 0.94) 0%, rgba(18, 66, 36, 0.96) 100%);
+  color: #fffaf0;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52), 0 0 22px rgba(92, 214, 125, 0.35);
+  transition: opacity 0.3s ease, transform 0.3s ease, visibility 0.3s ease, filter 0.15s ease;
+  z-index: 15;
+}
+#cashout-btn.show {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+  animation: cashout-glow 2.2s ease-in-out infinite;
+}
+#cashout-btn:hover {
+  filter: brightness(1.12);
+}
+#cashout-btn:active {
+  transform: translateX(-50%) scale(0.97);
+}
+.cashout-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f3c85c, #c98b24);
+  color: #16120a;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+.cashout-main {
+  font-variant-numeric: tabular-nums;
+}
+@keyframes cashout-glow {
+  0%, 100% { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52), 0 0 18px rgba(234, 185, 84, 0.35); }
+  50% { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 32px rgba(108, 224, 138, 0.62); }
+}
+.touch-mode #cashout-btn {
+  top: 60px;
+  min-height: 48px;
+  padding: 11px 22px 11px 13px;
+  font-size: 0.90rem;
+}
+
+/* ---- CINEMATIC CONVOY DEPARTURE LETTERBOX ---- */
+#exit-cinema-ui {
+  position: fixed;
+  inset: 0;
+  z-index: 22;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.45s ease, visibility 0.45s ease;
+}
+#exit-cinema-ui.active {
+  opacity: 1;
+  visibility: visible;
+}
+.cinema-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 44px;
+  background: rgba(10, 9, 7, 0.92);
+}
+.cinema-bar-top { top: 0; }
+.cinema-bar-bottom { bottom: 0; }
+.cinema-caption {
+  position: absolute;
+  bottom: 11px;
+  left: 24px;
+  font-size: 0.80rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+#btn-skip-exit {
+  position: absolute;
+  bottom: 7px;
+  right: 18px;
+  pointer-events: auto;
+  padding: 5px 13px;
+  font-size: 0.75rem;
+}
+
+/* ---- GRAIN ELEVATOR SETTLEMENT STATEMENT MODAL ---- */
+#settlement-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(12, 10, 7, 0.56);
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.45s ease, visibility 0.45s ease;
+}
+#settlement-overlay.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.settle-card {
+  width: 100%;
+  max-width: 660px;
+  max-height: 94vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(234, 185, 84, 0.35) transparent;
+  padding: 18px 22px 16px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(24, 23, 19, 0.96) 0%, rgba(16, 15, 12, 0.98) 100%);
+  border: 1.5px solid rgba(234, 185, 84, 0.45);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 240, 195, 0.12);
+  color: var(--text-main);
+}
+.settle-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed rgba(234, 185, 84, 0.30);
+}
+.settle-coop {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  color: var(--gold);
+  margin-bottom: 2px;
+}
+.settle-title {
+  margin: 0;
+  font-size: 1.32rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #fffaf0;
+}
+.settle-stamp {
+  padding: 5px 10px;
+  border: 2px solid rgba(92, 214, 125, 0.85);
+  border-radius: 6px;
+  color: #7ee39b;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-align: center;
+  line-height: 1.2;
+  transform: rotate(-5deg);
+  background: rgba(34, 96, 54, 0.22);
+  flex: none;
+}
+.settle-stamp span {
+  font-size: 0.78rem;
+  color: #a9f5be;
+}
+.settle-meta {
+  display: grid;
+  grid-template-columns: 0.72fr 1.72fr 1.04fr 0.70fr;
+  gap: 8px;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.76rem;
+}
+.sm-lbl {
+  display: block;
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 1px;
+}
+.settle-meta strong {
+  color: #f7f1e1;
+  font-variant-numeric: tabular-nums;
+}
+.settle-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 10px 0 12px;
+}
+.settle-section {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+.settle-sec-title {
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin-bottom: 6px;
+}
+.settle-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 0.78rem;
+  color: #d6ceba;
+}
+.settle-row strong {
+  color: #fffaf0;
+  font-variant-numeric: tabular-nums;
+}
+.settle-row small {
+  color: var(--text-muted);
+  font-size: 0.70rem;
+}
+.settle-row-sub {
+  margin-top: 5px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(234, 185, 84, 0.25);
+  color: var(--gold-bright);
+}
+.settle-row-sub strong {
+  color: var(--gold-bright);
+}
+.val-pos { color: #7ee39b !important; }
+.val-neg { color: #e88e7c !important; }
+.val-muted { color: #7c7565 !important; font-weight: 500; }
+
+.settle-total-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(204, 146, 36, 0.20) 0%, rgba(145, 98, 22, 0.12) 100%);
+  border: 1px solid rgba(234, 185, 84, 0.45);
+}
+.settle-total-lbl {
+  font-size: 0.70rem;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: var(--gold-bright);
+}
+.settle-total-sub {
+  font-size: 0.70rem;
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+.settle-total-val {
+  font-size: clamp(1.5rem, 3.5vw, 2.0rem);
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: #ffe28c;
+  text-shadow: 0 2px 16px rgba(234, 185, 84, 0.35);
+}
+.settle-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+}
+.settle-actions-right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.settle-btn-primary {
+  padding: 9px 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 224, 138, 0.55);
+  background: linear-gradient(135deg, #c7342c 0%, #991f1b 100%);
+  color: #fffaf0;
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  transition: filter 0.15s ease, transform 0.12s ease;
+}
+.settle-btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.settle-btn-sec {
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+}
+
+@media (max-width: 640px) {
+  .settle-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settle-columns { grid-template-columns: 1fr; gap: 12px; }
+  .settle-card { padding: 18px 16px; }
 }
 
 #webgl-error {

@@ -773,6 +773,278 @@
   }
 
   // =========================================================================
+  // 2B. CLASSIC AMERICAN SEMI GRAIN TRUCK + 42-FT ALUMINUM HOPPER TRAILER
+  // Articulated at the 5th-wheel kingpin so the trailer tracks realistically around turns!
+  // Coordinate system: +Z Forward, +Y Up, +X Left
+  // Tractor origin = 5th-wheel kingpin (rear tandem midpoint), front steer axle at z = +4.45
+  // Trailer origin = kingpin (0, 0, 0), extends rearward to z = -11.8!
+  // =========================================================================
+  function buildSemiTruckMeshes(gl) {
+    const NAVY = [0.035, 0.085, 0.22];      // Deep rich classic Midnight Navy truck enamel
+    const NAVY_DARK = [0.022, 0.052, 0.14];
+    const CREAM = [0.92, 0.89, 0.82];       // Heritage pinstripe & lettering accent
+    const CHROME = [0.84, 0.86, 0.89];      // Gleaming stainless/chrome stacks, bumper & grille
+    const ALUM = [0.78, 0.80, 0.83];        // Brushed aluminum hopper trailer panels
+    const ALUM_RIB = [0.66, 0.69, 0.73];
+    const GRAPHITE = [0.14, 0.15, 0.17];
+    const TARP = [0.11, 0.11, 0.12];        // Heavy Shur-Co black canvas roll-tarp
+    const AMBER = [0.98, 0.66, 0.08];       // Cab roof clearance lights & turn signals
+    const LED_WHITE = [1.0, 0.96, 0.86];    // Warm road headlights
+    const TAIL_RED = [0.96, 0.14, 0.10];    // LED brake & trailer marker bar
+    const GLASS = [0.04, 0.07, 0.09];
+
+    // Helper: heavy-duty semi-truck highway wheel pair (or steer single) centered at (cx, cy, cz)
+    // Includes 6 dark Alcoa hand-hole cutouts, 8 lug studs & tire tread blocks so rotation reads crisply in motion!
+    function addSemiWheel(builder, cx, cy, cz, isDual) {
+      const r = 0.54;
+      const w = 0.28;
+      const tireCol = [0.062, 0.065, 0.070];
+      const sideCol = [0.092, 0.095, 0.100];
+      const treadCol = [0.042, 0.044, 0.048];
+      const holeCol = [0.06, 0.065, 0.075];
+      const offsets = isDual ? [-0.17, 0.17] : [0];
+      for (let k = 0; k < offsets.length; k++) {
+        const ox = cx + offsets[k];
+        builder.addCylinderBetween([ox - w * 0.5, cy, cz], [ox + w * 0.5, cy, cz], r, r, 22, tireCol, 0.88, 0.02, 0, true);
+        builder.addCylinderBetween([ox - w * 0.52, cy, cz], [ox + w * 0.52, cy, cz], r * 0.86, r * 0.86, 20, sideCol, 0.82, 0.02, 0, true);
+        // Subtle circumferential shoulder tread lugs (10 lugs per tire so sidewall/tread motion is unmistakable!)
+        for (let t = 0; t < 10; t++) {
+          const ang = (t / 10) * Math.PI * 2;
+          const ty = cy + Math.cos(ang) * (r * 0.99);
+          const tz = cz + Math.sin(ang) * (r * 0.99);
+          builder.addBox(ox, ty, tz, w * 0.96, 0.036, 0.09, treadCol, 0.92, 0.01, 0, ang, 0, 0);
+        }
+      }
+      // Polished Alcoa aluminum wheel rims with 6 dark hand-hole cutouts & lug-nut studs on outer face(s)!
+      const faces = cx === 0 ? [1, -1] : [cx > 0 ? 1 : -1];
+      for (let f = 0; f < faces.length; f++) {
+        const outerSign = faces[f];
+        const rimX = cx + outerSign * (isDual ? 0.31 : 0.14);
+        builder.addCylinderBetween([rimX - outerSign * 0.04, cy, cz], [rimX + outerSign * 0.03, cy, cz], r * 0.58, r * 0.54, 20, CHROME, 0.22, 0.82, 0, true);
+        builder.addCylinderBetween([rimX, cy, cz], [rimX + outerSign * 0.075, cy, cz], r * 0.19, r * 0.16, 12, [0.20, 0.21, 0.23], 0.36, 0.72, 0, true);
+        // 6 Alcoa oval ventilation hand-holes (high-contrast rotation markers!)
+        for (let h = 0; h < 6; h++) {
+          const a = (h / 6) * Math.PI * 2;
+          const hy = cy + Math.cos(a) * (r * 0.37);
+          const hz = cz + Math.sin(a) * (r * 0.37);
+          builder.addCylinderBetween(
+            [rimX + outerSign * 0.022, hy, hz],
+            [rimX + outerSign * 0.046, hy, hz],
+            0.056, 0.056, 8, holeCol, 0.85, 0.1, 0, true
+          );
+        }
+        // 6 Lug-nut chrome caps around hub collar
+        for (let lg = 0; lg < 6; lg++) {
+          const a = (lg / 6) * Math.PI * 2 + Math.PI / 6;
+          const ly = cy + Math.cos(a) * (r * 0.24);
+          const lz = cz + Math.sin(a) * (r * 0.24);
+          builder.addCylinderBetween(
+            [rimX + outerSign * 0.025, ly, lz],
+            [rimX + outerSign * 0.062, ly, lz],
+            0.022, 0.018, 6, [0.26, 0.27, 0.30], 0.35, 0.75, 0, true
+          );
+        }
+      }
+    }
+
+    // --- A. SEMI TRACTOR CHASSIS & LONG-NOSE DAY CAB (Extended +0.85m wheelbase for realistic 5th-wheel swing clearance!) ---
+    const cab = new MeshBuilder();
+    const C = 0.85; // Forward cab/hood offset from 5th-wheel kingpin (opens clean ~3.5ft gap behind stacks!)
+    // Heavy twin steel C-channel frame rails extending from rear tandem (-1.62) to front bumper (+6.20)
+    cab.addBox( 0.44, 0.82, 2.28, 0.16, 0.28, 7.95, GRAPHITE, 0.65, 0.4, 0);
+    cab.addBox(-0.44, 0.82, 2.28, 0.16, 0.28, 7.95, GRAPHITE, 0.65, 0.4, 0);
+    // Steel catwalk deckplate behind cab over frame rails
+    cab.addBox(0, 0.99, 1.55, 1.06, 0.05, 1.35, [0.28, 0.30, 0.32], 0.45, 0.65, 0);
+    // 5th-Wheel hitch saddle & kingpin plate at origin (z = 0)
+    cab.addBox(0, 0.98, 0, 1.08, 0.18, 1.12, [0.15, 0.16, 0.18], 0.62, 0.48, 0);
+    cab.addCylinderBetween([0, 1.02, 0], [0, 1.16, 0], 0.56, 0.56, 14, [0.18, 0.19, 0.21], 0.55, 0.55, 0, true);
+    // Rear tandem axles & front steer axle (z = 4.45 + C = 5.30)
+    cab.addCylinderBetween([-1.15, 0.54,  0.58], [1.15, 0.54,  0.58], 0.11, 0.11, 8, GRAPHITE, 0.6, 0.4, 0, true);
+    cab.addCylinderBetween([-1.15, 0.54, -0.78], [1.15, 0.54, -0.78], 0.11, 0.11, 8, GRAPHITE, 0.6, 0.4, 0, true);
+    cab.addCylinderBetween([-1.10, 0.54, 4.45 + C], [1.10, 0.54, 4.45 + C], 0.10, 0.10, 8, GRAPHITE, 0.6, 0.4, 0, true);
+    // Stainless quarter fenders ahead of tandem drive tires + bold black rubber rear mudflaps on chrome hanger bars!
+    for (let side = -1; side <= 1; side += 2) {
+      cab.addBox(side * 0.98, 1.16, 1.18, 0.68, 0.06, 0.58, CHROME, 0.26, 0.78, 0, 0.45, 0, 0);
+      cab.addBox(side * 0.98, 0.98, -1.52, 0.68, 0.05, 0.06, CHROME, 0.25, 0.80, 0);
+      cab.addBox(side * 0.98, 0.56, -1.52, 0.64, 0.76, 0.05, [0.07, 0.07, 0.08], 0.88, 0.04, 0);
+    }
+    // Coiled Red & Blue Air-Brake + Black Electric Gladhand Lines hanging in the 5th-wheel gap behind cab!
+    cab.addCylinderBetween([ 0.24, 2.25, 1.38 + C], [ 0.24, 1.48, 0.82], 0.038, 0.038, 6, [0.82, 0.16, 0.14], 0.45, 0.1, 0, false);
+    cab.addCylinderBetween([ 0.06, 2.25, 1.38 + C], [ 0.06, 1.46, 0.82], 0.038, 0.038, 6, [0.16, 0.42, 0.82], 0.45, 0.1, 0, false);
+    cab.addCylinderBetween([-0.12, 2.25, 1.38 + C], [-0.12, 1.44, 0.82], 0.034, 0.034, 6, [0.10, 0.10, 0.11], 0.55, 0.1, 0, false);
+
+    // Polished Aluminum Cylindrical Saddle Diesel Fuel Tanks + Twin Chrome Entry Steps (left & right!)
+    for (let side = -1; side <= 1; side += 2) {
+      cab.addCylinderBetween([side * 0.88, 0.84, 1.42 + C], [side * 0.88, 0.84, 3.08 + C], 0.34, 0.34, 14, ALUM, 0.28, 0.74, 0, true);
+      cab.addCylinderBetween([side * 0.88, 0.84, 1.76 + C], [side * 0.88, 0.84, 1.84 + C], 0.355, 0.355, 14, GRAPHITE, 0.7, 0.2, 0, false);
+      cab.addCylinderBetween([side * 0.88, 0.84, 2.66 + C], [side * 0.88, 0.84, 2.74 + C], 0.355, 0.355, 14, GRAPHITE, 0.7, 0.2, 0, false);
+      // Lower & upper ribbed chrome cab entry steps
+      cab.addBox(side * 1.18, 0.54, 2.38 + C, 0.16, 0.05, 1.15, CHROME, 0.28, 0.78, 0);
+      cab.addBox(side * 1.14, 0.86, 2.38 + C, 0.14, 0.04, 1.05, CHROME, 0.28, 0.78, 0);
+    }
+
+    // Long-Nose Squared Conventional Hood (Peterbilt/Kenworth iconic stance!)
+    cab.addFrustumBox(0, 1.76, 4.10 + C, 1.48, 2.25, 1.36, 2.18, 0.96, -0.02, NAVY, 0.30, 0.06, 0);
+    cab.addBox( 0.74, 1.74, 4.05 + C, 0.04, 0.11, 2.12, CREAM, 0.34, 0.05, 0);
+    cab.addBox(-0.74, 1.74, 4.05 + C, 0.04, 0.11, 2.12, CREAM, 0.34, 0.05, 0);
+    // Contoured front wheel fenders + dual chrome fender headlight pods + external stainless air cleaners!
+    for (let side = -1; side <= 1; side += 2) {
+      cab.addBox(side * 0.98, 1.26, 4.45 + C, 0.56, 0.10, 1.28, NAVY, 0.32, 0.06, 0);
+      cab.addBox(side * 0.98, 1.06, 5.10 + C, 0.56, 0.42, 0.18, NAVY, 0.32, 0.06, 0, -0.25, 0, 0);
+      cab.addBox(side * 0.98, 1.02, 3.74 + C, 0.56, 0.46, 0.22, NAVY, 0.32, 0.06, 0,  0.32, 0, 0);
+      // Iconic dual-beam rectangular chrome headlight pods mounted atop fenders
+      cab.addBox(side * 1.00, 1.38, 5.06 + C, 0.34, 0.17, 0.22, CHROME, 0.20, 0.86, 0);
+      cab.addBox(side * 1.08, 1.38, 5.18 + C, 0.12, 0.11, 0.03, LED_WHITE, 0.15, 0.05, 3);
+      cab.addBox(side * 0.92, 1.38, 5.18 + C, 0.12, 0.11, 0.03, LED_WHITE, 0.15, 0.05, 3);
+      cab.addBox(side * 1.18, 1.38, 5.06 + C, 0.05, 0.11, 0.14, AMBER, 0.20, 0.05, 3);
+      // Chrome circular external air cleaner canisters right behind hood!
+      cab.addCylinderBetween([side * 0.96, 1.48, 3.16 + C], [side * 0.96, 2.22, 3.16 + C], 0.18, 0.18, 12, CHROME, 0.22, 0.85, 0, true);
+    }
+
+    // Tall Chrome Radiator Grille + Horizontal Louvers + Sleeker Classic Chrome Front Bumper!
+    cab.addBox(0, 1.72, 5.23 + C, 1.38, 1.08, 0.14, CHROME, 0.20, 0.86, 0);
+    cab.addBox(0, 1.72, 5.30 + C, 1.18, 0.90, 0.04, [0.10, 0.11, 0.12], 0.65, 0.35, 0);
+    for (let g = 0; g < 6; g++) {
+      cab.addBox(0, 1.36 + g * 0.145, 5.32 + C, 1.16, 0.032, 0.03, CHROME, 0.22, 0.86, 0);
+    }
+    cab.addBox(0, 0.78, 5.34 + C, 2.38, 0.32, 0.18, CHROME, 0.20, 0.86, 0);
+
+    // Classic Day-Cab Body (perched behind hood, z = 1.42+C .. 3.04+C)
+    cab.addBox(0, 1.66, 2.22 + C, 2.12, 0.98, 1.62, NAVY, 0.30, 0.06, 0);
+    cab.addBox( 1.08, 1.74, 2.22 + C, 0.03, 0.11, 1.56, CREAM, 0.34, 0.05, 0);
+    cab.addBox(-1.08, 1.74, 2.22 + C, 0.03, 0.11, 1.56, CREAM, 0.34, 0.05, 0);
+    // Cab Pillars, Roof, Stainless Sun Visor, Twin Air Horns & 5 Glowing Amber Clearance Lights!
+    cab.addBox(0, 2.94, 2.22 + C, 2.14, 0.20, 1.66, NAVY, 0.30, 0.06, 0);
+    cab.addBox(0, 2.86, 3.10 + C, 2.16, 0.18, 0.28, CHROME, 0.22, 0.84, 0, 0.28, 0, 0);
+    for (let ml = -2; ml <= 2; ml++) {
+      cab.addBox(ml * 0.36, 3.06, 2.98 + C, 0.09, 0.055, 0.07, AMBER, 0.18, 0.05, 3);
+    }
+    cab.addCylinderBetween([-0.54, 3.08, 2.42 + C], [-0.54, 3.08, 2.92 + C], 0.04, 0.075, 8, CHROME, 0.2, 0.86, 0, true);
+    cab.addCylinderBetween([ 0.54, 3.08, 2.42 + C], [ 0.54, 3.08, 2.92 + C], 0.04, 0.075, 8, CHROME, 0.2, 0.86, 0, true);
+    // Cab rear wall, A-pillars, proud split-windshield center divider & twin wipers!
+    cab.addBox(0, 2.48, 1.44 + C, 2.08, 0.86, 0.10, NAVY_DARK, 0.35, 0.06, 0);
+    cab.addCylinderBetween([-1.00, 2.12, 2.98 + C], [-0.98, 2.86, 2.92 + C], 0.05, 0.048, 6, NAVY, 0.32, 0.06, 0, true);
+    cab.addCylinderBetween([ 1.00, 2.12, 2.98 + C], [ 0.98, 2.86, 2.92 + C], 0.05, 0.048, 6, NAVY, 0.32, 0.06, 0, true);
+    cab.addBox(0, 2.50, 2.98 + C, 0.06, 0.78, 0.06, GRAPHITE, 0.42, 0.3, 0); // crisp split-windshield center post!
+    cab.addBox(-0.46, 2.18, 3.00 + C, 0.38, 0.025, 0.025, GRAPHITE, 0.5, 0.2, 0, 0, 0, 0.16);
+    cab.addBox( 0.46, 2.18, 3.00 + C, 0.38, 0.025, 0.025, GRAPHITE, 0.5, 0.2, 0, 0, 0, 0.16);
+    // Driver silhouette inside cab
+    cab.addBox(0.38, 2.28, 2.05 + C, 0.42, 0.44, 0.24, [0.22, 0.24, 0.28], 0.88, 0.0, 0);
+    cab.addCylinderBetween([0.38, 2.52, 2.08 + C], [0.38, 2.74, 2.08 + C], 0.105, 0.095, 8, [0.76, 0.58, 0.46], 0.82, 0.0, 0, true);
+    // Tinted Wraparound Windshield & Side Door Glass
+    cab.addBox(0, 2.50, 2.28 + C, 1.98, 0.72, 1.38, GLASS, 0.08, 0.15, 4);
+
+    // Tall Twin Vertical Chrome Exhaust Stacks behind cab + Tall West-Coast Chrome Mirrors with Spotters!
+    for (let side = -1; side <= 1; side += 2) {
+      cab.addCylinderBetween([side * 1.14, 1.10, 1.34 + C], [side * 1.14, 3.86, 1.34 + C], 0.088, 0.084, 10, CHROME, 0.20, 0.86, 0, true);
+      cab.addCylinderBetween([side * 1.14, 1.55, 1.34 + C], [side * 1.14, 2.98, 1.34 + C], 0.118, 0.118, 10, ALUM, 0.34, 0.78, 0, false);
+      cab.addCylinderBetween([side * 1.14, 3.84, 1.34 + C], [side * 1.24, 4.00, 1.24 + C], 0.082, 0.078, 8, CHROME, 0.20, 0.86, 0, true);
+      // Proper Tall West-Coast Chrome Side Mirrors on twin C-arm tubular brackets + convex lower spotter!
+      cab.addCylinderBetween([side * 1.06, 2.80, 2.76 + C], [side * 1.54, 2.80, 2.80 + C], 0.020, 0.020, 6, CHROME, 0.22, 0.84, 0, true);
+      cab.addCylinderBetween([side * 1.06, 2.08, 2.76 + C], [side * 1.54, 2.12, 2.80 + C], 0.020, 0.020, 6, CHROME, 0.22, 0.84, 0, true);
+      cab.addCylinderBetween([side * 1.54, 2.12, 2.80 + C], [side * 1.54, 2.80, 2.80 + C], 0.020, 0.020, 6, CHROME, 0.22, 0.84, 0, true);
+      cab.addBox(side * 1.48, 2.52, 2.80 + C, 0.07, 0.56, 0.22, CHROME, 0.20, 0.86, 0);
+      cab.addBox(side * 1.48, 2.18, 2.80 + C, 0.06, 0.16, 0.16, CHROME, 0.20, 0.86, 0);
+    }
+
+    // --- B. SEMI TRACTOR & TRAILER SPINNING WHEEL AXLE MESHES (Centered at [0,0,0] so every axle spins dead-true!) ---
+    const frontWheel = new MeshBuilder();
+    addSemiWheel(frontWheel, 0, 0, 0, false);
+
+    const dualAxle = new MeshBuilder();
+    addSemiWheel(dualAxle,  0.96, 0, 0, true);
+    addSemiWheel(dualAxle, -0.96, 0, 0, true);
+
+    // --- C. 42-FOOT CORRUGATED ALUMINUM HOPPER-BOTTOM GRAIN TRAILER (origin at kingpin [0,0,0]!) ---
+    const trailer = new MeshBuilder();
+    const tW = 2.46;
+    const tLen = 11.4;
+    const tMidZ = -4.95; // extends from z = +0.75 (front bulkhead over 5th wheel) back to z = -10.65!
+    const tBotY = 1.62;
+    const tTopY = 3.68;
+    const tH = tTopY - tBotY;
+    const STAINLESS = [0.80, 0.82, 0.85];
+    const RIB_SUBTLE = [0.73, 0.76, 0.79]; // Low-contrast extruded ribs kill shimmering moire at convoy distance!
+
+    // Clean brushed stainless front/rear bulkheads + corrugated brushed aluminum side walls!
+    trailer.addBox(0, tBotY + tH * 0.5,  0.72, tW, tH, 0.14, STAINLESS, 0.24, 0.78, 0);
+    trailer.addBox(0, tBotY + tH * 0.5, -10.62, tW, tH, 0.14, STAINLESS, 0.28, 0.74, 0);
+    trailer.addBox( tW * 0.5, tBotY + tH * 0.5, tMidZ, 0.12, tH, tLen, ALUM, 0.36, 0.56, 2);
+    trailer.addBox(-tW * 0.5, tBotY + tH * 0.5, tMidZ, 0.12, tH, tLen, ALUM, 0.36, 0.56, 2);
+    // Wider low-contrast vertical aluminum structural posts (proud by 4.5cm — zero depth-buffer z-fighting at convoy range!)
+    for (let rz = 0.0; rz >= -10.0; rz -= 1.42) {
+      trailer.addBox( tW * 0.5 + 0.085, tBotY + tH * 0.5, rz, 0.06, tH + 0.02, 0.14, RIB_SUBTLE, 0.34, 0.62, 0);
+      trailer.addBox(-tW * 0.5 - 0.085, tBotY + tH * 0.5, rz, 0.06, tH + 0.02, 0.14, RIB_SUBTLE, 0.34, 0.62, 0);
+    }
+    // Upper & lower horizontal extruded rails + DOT red-and-white conspicuity stripe along lower side rail!
+    trailer.addBox( tW * 0.5 + 0.05, tTopY, tMidZ, 0.10, 0.12, tLen + 0.1, CHROME, 0.28, 0.72, 0);
+    trailer.addBox(-tW * 0.5 - 0.05, tTopY, tMidZ, 0.10, 0.12, tLen + 0.1, CHROME, 0.28, 0.72, 0);
+    trailer.addBox( tW * 0.5 + 0.05, tBotY, tMidZ, 0.10, 0.14, tLen + 0.1, RIB_SUBTLE, 0.34, 0.62, 0);
+    trailer.addBox(-tW * 0.5 - 0.05, tBotY, tMidZ, 0.10, 0.14, tLen + 0.1, RIB_SUBTLE, 0.34, 0.62, 0);
+    for (let st = 0; st < 12; st++) {
+      const sz = 0.0 - st * 0.90;
+      const stripeCol = st % 2 === 0 ? [0.92, 0.12, 0.10] : [0.96, 0.96, 0.96];
+      trailer.addBox( tW * 0.5 + 0.10, tBotY, sz, 0.02, 0.06, 0.42, stripeCol, 0.35, 0.05, 0);
+      trailer.addBox(-tW * 0.5 - 0.10, tBotY, sz, 0.02, 0.06, 0.42, stripeCol, 0.35, 0.05, 0);
+    }
+
+    // Dark Steel 5th-Wheel Upper Coupler Bolster Apron under Trailer Nose (seals neck cleanly — zero background bleed!)
+    trailer.addBox(0, 1.38, -0.18, 2.28, 0.44, 1.82, GRAPHITE, 0.62, 0.42, 0);
+
+    // Twin Tapered Bottom Grain Hoppers hanging underneath trailer belly!
+    trailer.addFrustumBox(0, 1.12, -3.55, 1.10, 1.35, 2.38, 3.65, 1.02, 0, ALUM_RIB, 0.42, 0.55, 0);
+    trailer.addFrustumBox(0, 1.12, -6.95, 1.10, 1.35, 2.38, 3.65, 1.02, 0, ALUM_RIB, 0.42, 0.55, 0);
+    // Bold Retracted Front Landing Gear (Dolly Legs + Sand-Shoe Footpads + X-Bracing + Crank) & Rear Mudflaps!
+    for (let side = -1; side <= 1; side += 2) {
+      trailer.addBox(side * 0.92, 1.08, -1.68, 0.22, 1.06, 0.22, [0.11, 0.12, 0.14], 0.62, 0.45, 0);
+      trailer.addBox(side * 0.92, 0.54, -1.68, 0.32, 0.08, 0.42, [0.14, 0.15, 0.17], 0.65, 0.42, 0);
+      // Diagonal structural strut back to hopper subframe
+      trailer.addCylinderBetween([side * 0.92, 0.72, -1.68], [side * 0.92, 1.48, -2.55], 0.04, 0.04, 6, GRAPHITE, 0.65, 0.4, 0, false);
+      // Rear tandem rubber mudflaps on chrome hanger bar
+      trailer.addBox(side * 0.98, 0.98, -10.56, 0.68, 0.05, 0.06, CHROME, 0.25, 0.80, 0);
+      trailer.addBox(side * 0.98, 0.56, -10.56, 0.64, 0.76, 0.05, [0.07, 0.07, 0.08], 0.88, 0.04, 0);
+    }
+    // Cross-brace & hand crank between landing gear legs
+    trailer.addCylinderBetween([-0.92, 0.78, -1.68], [0.92, 1.40, -1.68], 0.035, 0.035, 6, GRAPHITE, 0.65, 0.4, 0, false);
+    trailer.addCylinderBetween([ 0.92, 0.78, -1.68], [-0.92, 1.40, -1.68], 0.035, 0.035, 6, GRAPHITE, 0.65, 0.4, 0, false);
+    trailer.addCylinderBetween([-0.92, 1.12, -1.68], [-1.22, 1.12, -1.68], 0.03, 0.03, 6, CHROME, 0.3, 0.75, 0, true);
+    trailer.addBox(0, 1.24, -9.25, 1.75, 0.42, 2.85, GRAPHITE, 0.68, 0.35, 0);
+    trailer.addCylinderBetween([-1.12, 0.54, -8.55], [1.12, 0.54, -8.55], 0.11, 0.11, 8, GRAPHITE, 0.6, 0.4, 0, true);
+    trailer.addCylinderBetween([-1.12, 0.54, -9.90], [1.12, 0.54, -9.90], 0.11, 0.11, 8, GRAPHITE, 0.6, 0.4, 0, true);
+
+    // Arched Black Shur-Co Roll-Over Canvas Tarp with Ribbed Tarp Bows, Side Roll-Tube & Stainless End Caps!
+    trailer.addFrustumBox(0, tTopY + 0.16, tMidZ, tW + 0.04, tLen - 0.10, tW * 0.64, tLen - 0.18, 0.28, 0, TARP, 0.88, 0.02, 0);
+    trailer.addFrustumBox(0, tTopY + 0.15,  0.71, tW + 0.02, 0.14, tW * 0.68, 0.14, 0.26, 0, STAINLESS, 0.24, 0.78, 0);
+    trailer.addFrustumBox(0, tTopY + 0.15, -10.61, tW + 0.02, 0.14, tW * 0.68, 0.14, 0.26, 0, STAINLESS, 0.24, 0.78, 0);
+    // Steel roll-tarp side crank tube along right upper lip + arched rib ridges across tarp
+    trailer.addCylinderBetween([-tW * 0.5 - 0.06, tTopY + 0.08, 0.72], [-tW * 0.5 - 0.06, tTopY + 0.08, -10.62], 0.04, 0.04, 6, ALUM_RIB, 0.35, 0.7, 0, true);
+    for (let bz = -0.6; bz >= -9.6; bz -= 1.8) {
+      trailer.addBox(0, tTopY + 0.30, bz, tW * 0.66, 0.035, 0.07, [0.16, 0.16, 0.18], 0.82, 0.05, 0);
+    }
+    // Rear DOT Bumper & Glowing Red LED Tail/Brake & Clearance Light Bar!
+    trailer.addBox(0, 1.38, -10.70, tW, 0.32, 0.12, ALUM_RIB, 0.38, 0.6, 0);
+    trailer.addBox(0, 0.68, -10.68, tW - 0.18, 0.14, 0.10, CHROME, 0.3, 0.75, 0);
+    for (let tl = -2; tl <= 2; tl++) {
+      const tx = tl === 0 ? 0 : Math.sign(tl) * (0.65 + (Math.abs(tl) - 1) * 0.38);
+      trailer.addBox(tx, 1.38, -10.77, 0.22, 0.09, 0.03, TAIL_RED, 0.2, 0.05, 3);
+    }
+    // Upper rear red clearance marker trio
+    for (let um = -1; um <= 1; um++) {
+      trailer.addBox(um * 0.22, tTopY - 0.12, -10.71, 0.08, 0.05, 0.03, TAIL_RED, 0.2, 0.05, 3);
+    }
+    // Front bulkhead aluminum access ladder
+    trailer.addCylinderBetween([0.65, 1.55, 0.86], [0.65, 3.65, 0.86], 0.025, 0.025, 6, ALUM, 0.4, 0.65, 0, true);
+    trailer.addCylinderBetween([1.05, 1.55, 0.86], [1.05, 3.65, 0.86], 0.025, 0.025, 6, ALUM, 0.4, 0.65, 0, true);
+
+    return {
+      cab: cab.upload(gl),
+      frontWheel: frontWheel.upload(gl),
+      dualAxle: dualAxle.upload(gl),
+      trailer: trailer.upload(gl),
+    };
+  }
+
+  // =========================================================================
   // 3. REALISTIC MULTI-SPECIES BRANCHED TREES (Zero blobs, zero cones!)
   // Returns { woodMesh, broadleafMesh, coniferMesh } built directly in world space
   // for optimal batching (1 draw call for all trunks/boughs, 1 for broadleaf, 1 for conifers!)
@@ -1024,10 +1296,10 @@
       tryPlaceTree(x, z + (rng() - 0.5) * 4, sp, 0.92 + rng() * 0.38);
     }
 
-    // 4. Scattered Country-Roadside Oaks south of the gravel road
+    // 4. Scattered Country-Roadside Oaks set back south of the gravel road right-of-way (keeps roadside convoy corridor clear!)
     for (let x = -110; x <= 115; x += 22) {
       const sp = rng() < 0.65 ? 0 : 1;
-      tryPlaceTree(x + (rng() - 0.5) * 8, 94 + rng() * 12, sp, 0.92 + rng() * 0.42);
+      tryPlaceTree(x + (rng() - 0.5) * 8, 116 + rng() * 14, sp, 0.92 + rng() * 0.42);
     }
 
     return {
@@ -1086,21 +1358,21 @@
     const binCenterX = yx - 4;
     const binCenterZ = yz - 2.5;
     const binGroundY = getTerrainHeight(binCenterX, binCenterZ);
-    const binPeakY = binGroundY + 0.30 + 8.6 + 5.2 * 0.56 + 0.55;
-    const intakeX = yx + 11.2;
+    const binPeakY = binGroundY + 0.55 + 8.6 + 5.2 * 0.56 + 0.55;
+    const intakeX = yx + 12.6;
     const intakeY = getTerrainHeight(intakeX, binCenterZ);
-    // Main long galvanized auger tube from ground intake hopper straight up to roof peak hatch!
-    m.addCylinderBetween([intakeX, intakeY + 0.45, binCenterZ], [binCenterX + 0.25, binPeakY, binCenterZ], 0.17, 0.16, 10, GALV, 0.38, 0.65, 0, true);
-    // Downspout elbow dropping into roof peak cap
-    m.addCylinderBetween([binCenterX + 0.25, binPeakY, binCenterZ], [binCenterX + 0.1, binPeakY - 0.55, binCenterZ], 0.15, 0.14, 8, GALV_DARK, 0.45, 0.6, 0, true);
+    // Main long galvanized auger tube from ground intake hopper straight up to roof peak cap!
+    m.addCylinderBetween([intakeX, intakeY + 0.42, binCenterZ], [binCenterX + 0.15, binPeakY, binCenterZ], 0.17, 0.16, 10, GALV, 0.38, 0.65, 0, true);
+    // Downspout elbow dropping cleanly into roof peak vent cap
+    m.addCylinderBetween([binCenterX + 0.15, binPeakY, binCenterZ], [binCenterX + 0.05, binPeakY - 0.52, binCenterZ], 0.15, 0.14, 8, GALV_DARK, 0.45, 0.6, 0, true);
     // Ground galvanized swing-away intake hopper
-    m.addBox(intakeX + 0.4, intakeY + 0.28, binCenterZ, 1.55, 0.42, 1.15, GALV_DARK, 0.48, 0.55, 0);
+    m.addBox(intakeX + 0.45, intakeY + 0.28, binCenterZ, 1.55, 0.42, 1.15, GALV_DARK, 0.48, 0.55, 0);
     // Wheeled red steel A-frame undercarriage + 2 actual tires supporting the auger!
-    const axX = yx + 5.4;
+    const axX = yx + 6.2;
     const axY = getTerrainHeight(axX, binCenterZ);
     m.addCylinderBetween([axX, axY + 0.42, binCenterZ - 1.35], [axX, axY + 0.42, binCenterZ + 1.35], 0.06, 0.06, 6, [0.55, 0.12, 0.10], 0.45, 0.2, 0, true);
-    m.addCylinderBetween([axX, axY + 0.42, binCenterZ - 1.2], [axX - 1.0, axY + 6.4, binCenterZ], 0.065, 0.065, 6, [0.55, 0.12, 0.10], 0.45, 0.2, 0, true);
-    m.addCylinderBetween([axX, axY + 0.42, binCenterZ + 1.2], [axX - 1.0, axY + 6.4, binCenterZ], 0.065, 0.065, 6, [0.55, 0.12, 0.10], 0.45, 0.2, 0, true);
+    m.addCylinderBetween([axX, axY + 0.42, binCenterZ - 1.2], [axX - 1.1, axY + 6.6, binCenterZ], 0.065, 0.065, 6, [0.55, 0.12, 0.10], 0.45, 0.2, 0, true);
+    m.addCylinderBetween([axX, axY + 0.42, binCenterZ + 1.2], [axX - 1.1, axY + 6.6, binCenterZ], 0.065, 0.065, 6, [0.55, 0.12, 0.10], 0.45, 0.2, 0, true);
     m.addCylinderBetween([axX, axY + 0.42, binCenterZ - 1.48], [axX, axY + 0.42, binCenterZ - 1.26], 0.42, 0.42, 12, [0.10, 0.10, 0.11], 0.88, 0.02, 0, true);
     m.addCylinderBetween([axX, axY + 0.42, binCenterZ + 1.26], [axX, axY + 0.42, binCenterZ + 1.48], 0.42, 0.42, 12, [0.10, 0.10, 0.11], 0.88, 0.02, 0, true);
     // Cylindrical aeration dryer fan housing at the base of each grain bin!
@@ -1211,9 +1483,34 @@
       m.addCylinderBetween([px, py - 0.3, pz], [px, py + ph, pz], 0.16, 0.11, 7, [0.36, 0.28, 0.21], 0.9, 0.0, 1, true);
       // Crossarm near top
       m.addBox(px, py + ph - 0.55, pz, 0.14, 0.14, 2.2, [0.38, 0.30, 0.23], 0.9, 0.0, 1);
+      // Grounding grass/weed collar around each utility pole base
+      for (let g = 0; g < 7; g++) {
+        const ga = (g / 7) * Math.PI * 2 + rng() * 0.5;
+        const gx = px + Math.cos(ga) * (0.28 + rng() * 0.35);
+        const gz = pz + Math.sin(ga) * (0.28 + rng() * 0.35);
+        const gh = 0.38 + rng() * 0.34;
+        const gCol = rng() < 0.6 ? [0.24, 0.33, 0.14] : [0.44, 0.41, 0.20];
+        m.addCylinderBetween([gx, py - 0.05, gz], [gx + Math.cos(ga) * 0.18, py + gh, gz + Math.sin(ga) * 0.18], 0.028, 0.008, 4, gCol, 0.9, 0, 0, false);
+      }
       poleTops.push([px, py + ph - 0.45, pz]);
     }
-    // Sagging catenary power wires between consecutive poles
+    // South Roadside Rural Pasture Fence + Natural Lush Grass Clumps clustered along fence line & ditch verge
+    addFenceLine(-115, 96.5, 115, 96.5, 6.2);
+    for (let tx = -112; tx <= 112; tx += 6.2) {
+      const tz = 96.5 + (rng() - 0.5) * 1.4;
+      const ty = getTerrainHeight(tx, tz);
+      const blades = 9 + Math.floor(rng() * 5);
+      for (let b = 0; b < blades; b++) {
+        const ang = (b / blades) * Math.PI * 2 + rng() * 0.4;
+        const rad = 0.12 + rng() * 0.42;
+        const bx = tx + Math.cos(ang) * rad;
+        const bz = tz + Math.sin(ang) * rad;
+        const bh = 0.28 + rng() * 0.34;
+        const tCol = rng() < 0.52 ? [0.27, 0.36, 0.15] : [0.46, 0.42, 0.21];
+        m.addCylinderBetween([bx, ty - 0.06, bz], [bx + Math.cos(ang) * 0.22, ty + bh, bz + Math.sin(ang) * 0.22], 0.036, 0.010, 4, tCol, 0.9, 0, 0, false);
+      }
+    }
+    // Sagging catenary power wires between consecutive poles (slimmer radius for cleaner diagonal antialiasing!)
     for (let i = 0; i < poleTops.length - 1; i++) {
       const a = poleTops[i];
       const b = poleTops[i + 1];
@@ -1228,7 +1525,7 @@
             a[1] + (b[1] - a[1]) * t - sag,
             a[2] + (b[2] - a[2]) * t + wOff,
           ];
-          m.addCylinderBetween(pPrev, pCur, 0.030, 0.030, 4, WIRE_DARK, 0.6, 0.2, 0, false);
+          m.addCylinderBetween(pPrev, pCur, 0.021, 0.021, 4, WIRE_DARK, 0.6, 0.2, 0, false);
           pPrev = pCur;
         }
       }
@@ -1523,6 +1820,7 @@
     MeshBuilder,
     buildCombineMeshes,
     buildGrainCartMeshes,
+    buildSemiTruckMeshes,
     buildForestMeshes,
     buildWorldProps,
     buildTerrainMesh,
