@@ -331,8 +331,8 @@
                 const flip = (u + v) % 2;
                 for (let i = 0; i < 4; i++) {
                     const px = x + (flip ? 3 - i : i);
-                    put(tex, px, y + i, [74, 81, 92]);
-                    put(tex, px, y + i + 1, [40, 44, 52]);
+                    put(tex, px, y + i, [67, 73, 84]);
+                    put(tex, px, y + i + 1, [46, 50, 58]);
                 }
             }
         }
@@ -373,9 +373,9 @@
                 const falloff = Math.max(0, 1 - Math.hypot(x - 31.5, y - 31.5) / 31);
                 const k = Math.floor(falloff * 8 + BAYER[(y % 4) * 4 + x % 4] / 16) / 8;
                 const i = index(x, y);
-                tex.rgb[i * 3] *= 1 + strength * 0.7 * k;
-                tex.rgb[i * 3 + 1] *= 1 + strength * k;
-                tex.rgb[i * 3 + 2] *= 1 + strength * 0.8 * k;
+                tex.rgb[i * 3] *= 1 + strength * k; // warm lamplight on cool steel
+                tex.rgb[i * 3 + 1] *= 1 + strength * 0.8 * k;
+                tex.rgb[i * 3 + 2] *= 1 + strength * 0.45 * k;
                 tex.glow[i] = 0.3 * k;
             }
         }
@@ -387,9 +387,9 @@
         rect(tex, 16, 22, 32, 20, [20, 22, 26]);
         rect(tex, 17, 23, 30, 18, [96, 102, 112]);
         bevel(tex, 17, 23, 30, 18, [128, 136, 148], [48, 52, 60]);
-        rect(tex, 20, 26, 24, 12, [188, 232, 204], 1);
-        [27, 36].forEach(function(y) { rect(tex, 20, y, 24, 1, [226, 255, 236], 1); });
-        [28, 36].forEach(function(x) { rect(tex, x, 26, 1, 12, [104, 140, 122], 1); });
+        rect(tex, 20, 26, 24, 12, [246, 220, 160], 1);
+        [27, 36].forEach(function(y) { rect(tex, 20, y, 24, 1, [255, 244, 210], 1); });
+        [28, 36].forEach(function(x) { rect(tex, x, 26, 1, 12, [150, 126, 88], 1); });
         return tex;
     }
 

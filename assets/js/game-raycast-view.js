@@ -13,9 +13,9 @@
  * bottom, so surfaces keep their shape at any distance, and floor and ceiling are cast
  * from the same camera. Needs game-textures.js.
  *
- * Up close, texels stay hard-edged. Where a surface is so far away that several texels
- * fall on one pixel, a smaller mipmap is averaged over 2 x 2 samples, which keeps thin
- * details (screen text, floor seams) from breaking up and shimmering.
+ * Up close, texels stay hard-edged. Once a texel shrinks below two pixels, each pixel takes
+ * several samples, from a smaller mipmap when far away, which keeps thin details (screen
+ * text, mortar, floor seams) from breaking up and shimmering.
  *
  *   const view = RaycastView.create(canvas);
  *   view.render({ map, camera, wallScale, time, isHacked });
@@ -32,6 +32,7 @@
     const FOG = [6, 7, 10];
     const GLOW_STRENGTH = 0.8;
     const BLINK_MS = 500;
+    const SMOOTH_ABOVE = 0.5; // texels per pixel
 
     /** Halves a texture by averaging each 2 x 2 block of texels. */
     function halve(tex, size) {
@@ -92,7 +93,7 @@
     }
 
     function shadeIndex(distance, side) {
-        let light = Math.max(0.2, Math.min(1, 1.08 - 0.08 * distance));
+        let light = Math.max(0.28, Math.min(1, 1.08 - 0.07 * distance));
         if (side) light *= 0.7; // one pair of faces is darker, so corners stand out
         return Math.round(light * (SHADES - 1));
     }
@@ -170,7 +171,7 @@
 
                 // Where smoothing is needed, two samples on the pixel's diagonal are enough for the
                 // low-contrast planes, and this is the bulk of the screen.
-                const smooth = Math.max(across, down) > 1 << level;
+                const smooth = Math.max(across, down) > SMOOTH_ABOVE * (1 << level);
                 const near = smooth ? scene.wallScale / (2 * below + 0.5) : distance;
                 const far = smooth ? scene.wallScale / (2 * below - 0.5) : distance;
                 const sideX = stepX / 4;
@@ -250,7 +251,7 @@
 
                 const surface = surfaceAt(scene, tile, mapX, mapY)[level][shadeIndex(distance, side)];
                 const scale = size / sliceHeight;
-                if (Math.max(across, down) > 1 << level) {
+                if (Math.max(across, down) > SMOOTH_ABOVE * (1 << level)) {
                     const left = textureColumn(wallX - across / (4 * SIZE));
                     const right = textureColumn(wallX + across / (4 * SIZE));
                     for (let y = start; y < end; y++) {
