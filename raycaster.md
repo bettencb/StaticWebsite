@@ -478,7 +478,7 @@ title: Secure Vault Breaker 3D
     }
   
     // The player is a circle, so nobody can press flat against (or into) a wall.
-    const PLAYER_RADIUS = 0.35;
+    const PLAYER_RADIUS = 0.4;
     // Neighbouring cells as offsets. Sides come before corners, so that sliding along a flat
     // wall never catches on the seam between two blocks.
     const NEIGHBOURS = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
@@ -551,7 +551,7 @@ title: Secure Vault Breaker 3D
     // As in Wolfenstein 3D, the camera sits a little behind the player, so a wall right in
     // front still shows most of a tile instead of a few giant texels. This must stay below
     // PLAYER_RADIUS, which keeps the camera from ever ending up inside a wall.
-    const CAMERA_SETBACK = 0.3;
+    const CAMERA_SETBACK = 0.35;
 
     /**
      * Renders one complete frame: the ray cast view of the world (game-raycast-view.js),
@@ -577,7 +577,10 @@ title: Secure Vault Breaker 3D
         if (gameState === 'EXPLORING') {
             let target = getFacedBlock();
             let prompt = document.getElementById('interaction-prompt');
-            if (worldMap.get(target.x, target.y) === TILE.TERMINAL) {
+            const facingTerminal = worldMap.get(target.x, target.y) === TILE.TERMINAL;
+            // The prompt says what is targeted, so the crosshair gets out of the screen's way.
+            document.getElementById('crosshair').style.visibility = facingTerminal ? 'hidden' : 'visible';
+            if (facingTerminal) {
                 let term = terminals[target.x + ',' + target.y];
                 if (term.hacked) {
                     prompt.innerText = "TERMINAL HACKED";

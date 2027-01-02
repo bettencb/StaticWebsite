@@ -16,13 +16,21 @@
  * texel from 0 (lit by the room) to 1 (gives off its own light, so distance barely dims it).
  *
  *   RaycastTextures.create() -> {
- *       walls:     [plain, cracked, vented]   stone blocks; variants break up repetition
- *       terminals: [cursorOn, cursorOff]      an unhacked terminal's two blink frames
- *       hacked, floor, litFloor, ceiling, lamp
+ *       walls:     [plain, ...]          stone blocks that tile with one another
+ *       details:   [cracked, ..., vent]  rarer blocks that break up repetition
+ *       terminals: [cursorOn, cursorOff] an unhacked terminal's two blink frames
+ *       hacked,
+ *       floor, ceiling                   PERIOD x PERIOD map cells, with a lamp in the middle
  *   }
+ *
+ * Floor and ceiling seams are not painted here; the view draws them so they stay smooth.
  */
 (function() {
     const SIZE = 64;
+    const PERIOD = 3; // map cells between one ceiling lamp and the next
+
+    // Shapes of the pits in the stone, as texel offsets.
+    const PITS = [[[0, 0]], [[0, 0], [1, 0]], [[0, 0], [1, 0], [1, 1]], [[1, 0], [0, 1]], [[0, 0], [1, 1], [2, 1]]];
 
     // Warm stone against cool steel, so walls stand apart from the floor and ceiling.
     const STONE = [122, 112, 102];
@@ -58,20 +66,22 @@
         };
     }
 
-    function create() {
-        return { rgb: new Uint8ClampedArray(SIZE * SIZE * 3), glow: new Float32Array(SIZE * SIZE) };
+    function create(size) {
+        const side = size || SIZE;
+        return { size: side, rgb: new Uint8ClampedArray(side * side * 3), glow: new Float32Array(side * side) };
     }
 
     function copy(tex) {
-        return { rgb: tex.rgb.slice(), glow: tex.glow.slice() };
+        return { size: tex.size, rgb: tex.rgb.slice(), glow: tex.glow.slice() };
     }
 
-    function index(x, y) {
-        return (y & (SIZE - 1)) * SIZE + (x & (SIZE - 1)); // wraps, so patterns tile
+    function index(tex, x, y) {
+        const size = tex.size;
+        return ((y % size + size) % size) * size + (x % size + size) % size; // wraps, so patterns tile
     }
 
     function put(tex, x, y, color, glow) {
-        const i = index(x, y);
+        const i = index(tex, x, y);
         tex.rgb[i * 3] = color[0];
         tex.rgb[i * 3 + 1] = color[1];
         tex.rgb[i * 3 + 2] = color[2];
@@ -88,7 +98,7 @@
     function tint(tex, x, y, w, h, factor) {
         for (let v = y; v < y + h; v++) {
             for (let u = x; u < x + w; u++) {
-                const i = index(u, v) * 3;
+                const i = index(tex, u, v) * 3;
                 tex.rgb[i] *= factor;
                 tex.rgb[i + 1] *= factor;
                 tex.rgb[i + 2] *= factor;
@@ -101,7 +111,7 @@
         for (let v = y; v < y + h; v++) {
             for (let u = x; u < x + w; u++) {
                 const d = Math.round((rand() - 0.5) * 4) * amount / 2;
-                const i = index(u, v) * 3;
+                const i = index(tex, u, v) * 3;
                 tex.rgb[i] += d;
                 tex.rgb[i + 1] += d;
                 tex.rgb[i + 2] += d;
@@ -132,21 +142,25 @@
         });
     }
 
-    function shadeColor(color, delta) {
-        return [color[0] + delta, color[1] + delta, color[2] + delta];
-    }
-
-    /** Four courses of staggered, bevelled stone blocks that tile in both directions. */
-    function stoneWall() {
+    /**
+     * Four courses of staggered, bevelled stone blocks that tile in both directions. Each seed
+     * gives different stones, except for the blocks that straddle the tile's edge: those are the
+     * same for every seed, so any two variants still meet cleanly side by side.
+     */
+    function stoneWall(seed) {
         const tex = create();
-        const rand = random(7);
+        const own = random(seed);
         rect(tex, 0, 0, SIZE, SIZE, MORTAR);
-        speckle(tex, 0, 0, SIZE, SIZE, 6, rand);
+        speckle(tex, 0, 0, SIZE, SIZE, 6, random(7));
         for (let course = 0; course < 4; course++) {
             const y = course * 16 + 1;
             for (let n = 0; n < 2; n++) {
                 const x = n * 32 + (course % 2) * 16 + 1;
-                const base = shadeColor(STONE, Math.round((rand() - 0.5) * 22));
+                const rand = x + 31 > SIZE ? random(100 + course) : own;
+                // Each stone gets its own lightness, and leans a little warmer or cooler.
+                const lightness = Math.round((rand() - 0.5) * 24);
+                const warmth = Math.round((rand() - 0.3) * 8);
+                const base = [STONE[0] + lightness + warmth, STONE[1] + lightness, STONE[2] + lightness - warmth];
                 rect(tex, x, y, 31, 15, base);
                 // Broad mottling first, then fine grain, so the stone is not flat up close.
                 for (let i = 0; i < 7; i++) {
@@ -166,16 +180,24 @@
                 put(tex, x, y + 14, MORTAR);
                 put(tex, x + 30, y + 14, MORTAR);
                 // A few pits of differing shapes, each lit along its lower edge.
-                for (let i = 0; i < 3; i++) {
-                    const px = x + 3 + Math.floor(rand() * 24);
+                for (let i = 0; i < 2 + Math.floor(rand() * 2); i++) {
+                    const px = x + 3 + Math.floor(rand() * 23);
                     const py = y + 3 + Math.floor(rand() * 8);
-                    const w = 1 + Math.floor(rand() * 2.6);
-                    tint(tex, px, py, w, 1, 0.68);
-                    tint(tex, px, py + 1, w, 1, 1.17);
-                    if (rand() < 0.4) tint(tex, px + w, py - 1, 1, 1, 0.74);
+                    PITS[Math.floor(rand() * PITS.length)].forEach(function(at) {
+                        tint(tex, px + at[0], py + at[1], 1, 1, 0.74);
+                        tint(tex, px + at[0], py + at[1] + 1, 1, 1, 1.14);
+                    });
+                }
+                // Chips out of the top and bottom edges, so the blocks are not ruled straight.
+                for (let i = 0; i < 3; i++) {
+                    const px = x + 2 + Math.floor(rand() * 25);
+                    const edge = rand() < 0.5 ? y : y + 14;
+                    rect(tex, px, edge, 1 + Math.floor(rand() * 2), 1, MORTAR);
                 }
             }
         }
+        // Shadow gathering under the ceiling.
+        [0.55, 0.74, 0.88].forEach(function(factor, y) { tint(tex, 0, y, SIZE, 1, factor); });
         skirting(tex);
         return tex;
     }
@@ -201,21 +223,20 @@
             const to = points[n];
             const steps = Math.max(Math.abs(to[0] - from[0]), Math.abs(to[1] - from[1]));
             for (let i = 0; i <= steps; i++) {
-                const jitter = rand() < 0.3 ? (rand() < 0.5 ? -1 : 1) : 0;
+                const jitter = rand() < 0.18 ? (rand() < 0.5 ? -1 : 1) : 0;
                 const x = Math.round(from[0] + (to[0] - from[0]) * i / steps) + jitter;
                 const y = Math.round(from[1] + (to[1] - from[1]) * i / steps);
-                put(tex, x, y, [50, 43, 40]);
-                tint(tex, x + 1, y, 1, 1, 1.22);
+                put(tex, x, y, [60, 52, 47]);
+                tint(tex, x + 1, y, 1, 1, 1.18);
             }
         }
     }
 
-    function crackedWall(wall) {
+    /** A wall with a fissure running through one block, following the given branches. */
+    function crackedWall(wall, branches) {
         const tex = copy(wall);
         const rand = random(23);
-        fissure(tex, [[45, 17], [41, 22], [43, 28], [36, 33], [37, 40], [32, 46]], rand);
-        fissure(tex, [[43, 28], [49, 33], [50, 37]], rand);
-        fissure(tex, [[36, 33], [29, 35]], rand);
+        branches.forEach(function(points) { fissure(tex, points, rand); });
         return tex;
     }
 
@@ -233,58 +254,75 @@
     }
 
     /**
-     * A terminal cabinet bolted to the stone wall: recessed CRT, keyboard and status lamp.
-     * The screen text sits near the middle of the tile so it reads even at point-blank range.
+     * A terminal cabinet bolted to the stone wall: recessed CRT over a keyboard shelf that juts
+     * out. The screen text sits near the middle of the tile so it reads even at point-blank range.
      */
     function terminal(wall, look) {
         const tex = copy(wall);
         const rand = random(41);
 
-        tint(tex, 6, 60, 56, 2, 0.5); // shadow the cabinet throws on the wall
-        tint(tex, 60, 8, 2, 52, 0.5);
         rect(tex, 3, 5, 58, 56, [18, 20, 24]);
         rect(tex, 4, 6, 56, 54, [76, 84, 94]);
         speckle(tex, 4, 6, 56, 54, 4, rand);
         bevel(tex, 4, 6, 56, 54, [134, 144, 158], [38, 42, 50]);
-        [[6, 8], [56, 8], [6, 56], [56, 56]].forEach(function(at) {
-            rect(tex, at[0], at[1], 2, 2, [176, 182, 194]);
-            put(tex, at[0] + 1, at[1] + 1, [50, 54, 62]);
+        [6, 56].forEach(function(x) {
+            rect(tex, x, 7, 2, 2, [176, 182, 194]);
+            put(tex, x + 1, 8, [50, 54, 62]);
         });
+        // The shadow the cabinet throws on the wall around it.
+        tint(tex, 4, 61, 59, 2, 0.55);
+        tint(tex, 61, 7, 2, 54, 0.55);
 
-        // Recess, then the glass.
+        // Recess, then the curved glass.
         bevel(tex, 5, 10, 54, 38, [34, 38, 46], [140, 150, 164]);
         rect(tex, 6, 11, 52, 36, [8, 10, 12]);
         for (let y = 12; y < 46; y++) {
             for (let x = 7; x < 57; x++) {
                 const dx = (x - 31.5) / 25;
                 const dy = (y - 28.5) / 17;
-                const vignette = 1 - 0.28 * (dx * dx + dy * dy);
-                const line = (y % 2) ? 0.72 : 1;
+                const vignette = 1 - 0.3 * (dx * dx + dy * dy);
+                const line = (y % 2) ? 0.86 : 1;
                 put(tex, x, y, look.back.map(function(c) { return c * vignette * line; }), 0.7);
             }
         }
+        [[7, 12, 1, 1], [56, 12, -1, 1], [7, 45, 1, -1], [56, 45, -1, -1]].forEach(function(c) {
+            [[0, 0], [1, 0], [0, 1]].forEach(function(d) {
+                put(tex, c[0] + d[0] * c[2], c[1] + d[1] * c[3], [8, 10, 12]);
+            });
+        });
 
-        // Title bar with three window pips.
-        rect(tex, 9, 15, 46, 4, look.dim, 0.75);
-        [11, 15, 19].forEach(function(x) { rect(tex, x, 16, 2, 2, look.back, 0.7); });
+        // A status line, faint lines of log, and the reflection on the glass.
+        [[9, 2], [12, 4], [17, 1], [19, 5], [26, 3]].forEach(function(span) {
+            rect(tex, span[0], 15, span[1], 2, look.dim, 0.75);
+        });
+        rect(tex, 50, 15, 2, 2, look.bright, 1);
+        rect(tex, 53, 15, 2, 2, look.dim, 0.75);
+        rect(tex, 9, 19, 46, 1, look.dim, 0.75);
+        [[9, 3], [13, 7], [21, 2], [25, 5]].forEach(function(span) { rect(tex, span[0], 22, span[1], 1, look.dim, 0.7); });
+        [[9, 2], [12, 6]].forEach(function(span) { rect(tex, span[0], 44, span[1], 1, look.dim, 0.7); });
 
         look.draw(tex);
 
-        // Keyboard.
-        rect(tex, 9, 49, 41, 9, [30, 33, 40]);
-        bevel(tex, 9, 49, 41, 9, [22, 24, 30], [120, 128, 142]);
-        for (let i = 0; i < 9; i++) {
-            [50, 53].forEach(function(y) {
-                rect(tex, 11 + i * 4 + (y === 53 ? 1 : 0), y, 3, 2, [158, 164, 176]);
-                rect(tex, 11 + i * 4 + (y === 53 ? 1 : 0), y + 2, 3, 1, [74, 78, 88]);
-            });
-        }
-        rect(tex, 20, 56, 19, 1, [158, 164, 176]);
+        for (let i = 0; i < 8; i++) tint(tex, 53 - i, 33 + i, 3, 1, 1.35);
 
-        // Status lamp.
-        rect(tex, 52, 50, 5, 5, [24, 26, 30]);
-        rect(tex, 53, 51, 3, 3, look.bright, 1);
-        put(tex, 53, 51, [230, 240, 230], 1);
+        // The keyboard shelf: its lit top widens towards the front, with a lip and shadow below.
+        rect(tex, 6, 48, 52, 1, [30, 33, 40]);
+        for (let y = 49; y < 56; y++) {
+            const grow = Math.floor((y - 49) / 2);
+            rect(tex, 9 - grow, y, 46 + 2 * grow, 1, [92, 101, 116]);
+        }
+        speckle(tex, 9, 49, 46, 7, 4, rand);
+        [50, 52, 54].forEach(function(y, row) {
+            for (let i = 0; i < 11; i++) {
+                const x = 11 + i * 4 - row;
+                rect(tex, x, y, 3, 1, [188, 194, 206]);
+                rect(tex, x, y + 1, 3, 1, [40, 44, 54]);
+            }
+        });
+        rect(tex, 5, 56, 54, 1, [164, 174, 190]);
+        rect(tex, 5, 57, 54, 2, [56, 62, 74]);
+        rect(tex, 51, 57, 4, 2, look.bright, 1);
+        tint(tex, 6, 59, 52, 2, 0.45);
         return tex;
     }
 
@@ -318,95 +356,126 @@
         });
     }
 
-    /** Dark steel deck plate, one per map cell, so movement and distance are easy to read. */
-    function floorPlate() {
+    /** One deck plate, a map cell across, so movement and distance are easy to read. */
+    function floorPlate(seed) {
         const tex = create();
-        const rand = random(59);
         rect(tex, 0, 0, SIZE, SIZE, [56, 61, 70]);
-        speckle(tex, 0, 0, SIZE, SIZE, 5, rand);
-        for (let v = 0; v < 6; v++) {
-            for (let u = 0; u < 6; u++) {
-                const x = 8 + u * 9;
-                const y = 8 + v * 9;
-                const flip = (u + v) % 2;
-                for (let i = 0; i < 4; i++) {
-                    const px = x + (flip ? 3 - i : i);
-                    put(tex, px, y + i, [67, 73, 84]);
-                    put(tex, px, y + i + 1, [46, 50, 58]);
+        speckle(tex, 0, 0, SIZE, SIZE, 5, random(seed));
+        bevel(tex, 2, 2, 60, 60, [63, 69, 79], [49, 53, 62]);
+        // Raised tread bars, turned one way and then the other: shadows first, then the bars.
+        [[[45, 49, 58], 1], [[66, 72, 83], 0]].forEach(function(pass) {
+            for (let v = 0; v < 4; v++) {
+                for (let u = 0; u < 4; u++) {
+                    for (let i = 0; i < 5; i++) {
+                        const x = 10 + u * 12 + i + pass[1];
+                        const y = 10 + v * 12 + ((u + v) % 2 ? 4 - i : i) + pass[1] * 2;
+                        rect(tex, x, y, 2, i === 0 || i === 4 ? 1 : 2, pass[0]);
+                        if (!pass[1]) put(tex, x, y, [75, 82, 95]);
+                    }
                 }
             }
-        }
-        bevel(tex, 1, 1, 63, 63, [78, 85, 98], [40, 44, 52]);
-        rect(tex, 0, 0, SIZE, 1, [24, 27, 34]);
-        rect(tex, 0, 0, 1, SIZE, [24, 27, 34]);
-        [[4, 4], [58, 4], [4, 58], [58, 58]].forEach(function(at) {
-            rect(tex, at[0], at[1], 2, 2, [102, 110, 124]);
-            put(tex, at[0] + 1, at[1] + 1, [46, 50, 60]);
-            rect(tex, at[0], at[1] + 2, 3, 1, [32, 35, 42]);
+        });
+        [[5, 5], [56, 5], [5, 56], [56, 56]].forEach(function(at) {
+            rect(tex, at[0] + 1, at[1] + 1, 3, 3, [32, 35, 42]);
+            rect(tex, at[0], at[1], 3, 3, [84, 92, 106]);
+            put(tex, at[0], at[1], [126, 136, 152]);
         });
         return tex;
     }
 
-    function ceilingPanels() {
-        const tex = create();
-        const rand = random(71);
-        rect(tex, 0, 0, SIZE, SIZE, [38, 43, 55]);
-        speckle(tex, 0, 0, SIZE, SIZE, 4, rand);
-        [0, 32].forEach(function(x) {
-            [0, 32].forEach(function(y) {
-                bevel(tex, x + 1, y + 1, 31, 31, [47, 53, 66], [31, 35, 45]);
-                rect(tex, x, y, 32, 1, [24, 27, 36]);
-                rect(tex, x, y, 1, 32, [24, 27, 36]);
-            });
-        });
-        return tex;
+    /** Copies a whole tile into a larger texture. */
+    function paste(tex, tile, atX, atY) {
+        for (let y = 0; y < tile.size; y++) {
+            for (let x = 0; x < tile.size; x++) {
+                const from = index(tile, x, y);
+                const to = index(tex, atX + x, atY + y);
+                for (let c = 0; c < 3; c++) tex.rgb[to * 3 + c] = tile.rgb[from * 3 + c];
+                tex.glow[to] = tile.glow[from];
+            }
+        }
     }
 
     /**
-     * Lights a floor or ceiling tile from the middle, fading out before the tile's edge. The
-     * lit texels also glow a little, so pools of light still read far down a corridor.
+     * Adds warm lamplight around the middle of a texture. The light is added, not multiplied,
+     * so it warms a surface without exaggerating its detail. The falloff is dithered, and lit
+     * texels glow a little, so pools of light still read far down a corridor.
      */
-    function lightPool(surface, strength) {
-        const tex = copy(surface);
-        for (let y = 0; y < SIZE; y++) {
-            for (let x = 0; x < SIZE; x++) {
-                const falloff = Math.max(0, 1 - Math.hypot(x - 31.5, y - 31.5) / 31);
-                const k = Math.floor(falloff * 8 + BAYER[(y % 4) * 4 + x % 4] / 16) / 8;
-                const i = index(x, y);
-                tex.rgb[i * 3] *= 1 + strength * k; // warm lamplight on cool steel
-                tex.rgb[i * 3 + 1] *= 1 + strength * 0.8 * k;
-                tex.rgb[i * 3 + 2] *= 1 + strength * 0.45 * k;
-                tex.glow[i] = 0.3 * k;
+    function lightPool(tex, radius, strength) {
+        const middle = tex.size / 2 - 0.5;
+        for (let y = 0; y < tex.size; y++) {
+            for (let x = 0; x < tex.size; x++) {
+                const falloff = Math.max(0, 1 - Math.hypot(x - middle, y - middle) / radius);
+                const dither = BAYER[(y % 4) * 4 + x % 4] / 16;
+                const k = Math.floor(Math.pow(falloff, 1.3) * 16 + dither) / 16;
+                const i = index(tex, x, y);
+                tex.rgb[i * 3] += strength * k * 62;
+                tex.rgb[i * 3 + 1] += strength * k * 45;
+                tex.rgb[i * 3 + 2] += strength * k * 18;
+                tex.glow[i] = 0.4 * k;
             }
         }
+    }
+
+    function floorTexture() {
+        const tex = create(SIZE * PERIOD);
+        for (let v = 0; v < PERIOD; v++) {
+            for (let u = 0; u < PERIOD; u++) paste(tex, floorPlate(59 + v * PERIOD + u), u * SIZE, v * SIZE);
+        }
+        // A drain grate in one corner cell of each repeat.
+        const x = SIZE * 2 + 16;
+        rect(tex, x, 16, 32, 32, [84, 92, 106]);
+        rect(tex, x + 2, 18, 28, 28, [22, 24, 30]);
+        for (let y = 21; y < 45; y += 6) rect(tex, x + 4, y, 24, 2, [76, 83, 96]);
+        lightPool(tex, SIZE * 1.15, 1);
         return tex;
     }
 
-    function lampPanel(ceiling) {
-        const tex = lightPool(ceiling, 0.9);
-        rect(tex, 16, 22, 32, 20, [20, 22, 26]);
-        rect(tex, 17, 23, 30, 18, [96, 102, 112]);
-        bevel(tex, 17, 23, 30, 18, [128, 136, 148], [48, 52, 60]);
-        rect(tex, 20, 26, 24, 12, [246, 220, 160], 1);
-        [27, 36].forEach(function(y) { rect(tex, 20, y, 24, 1, [255, 244, 210], 1); });
-        [28, 36].forEach(function(x) { rect(tex, x, 26, 1, 12, [150, 126, 88], 1); });
+    /** Ceiling panels with a steel girder every PERIOD cells and a lamp midway between. */
+    function ceilingTexture() {
+        const size = SIZE * PERIOD;
+        const tex = create(size);
+        rect(tex, 0, 0, size, size, [40, 45, 57]);
+        speckle(tex, 0, 0, size, size, 4, random(71));
+        for (let y = 0; y < size; y += SIZE) {
+            for (let x = 0; x < size; x += SIZE) bevel(tex, x + 3, y + 3, SIZE - 6, SIZE - 6, [50, 56, 70], [29, 33, 43]);
+        }
+        rect(tex, 0, -6, size, 12, [30, 33, 42]);
+        rect(tex, 0, -6, size, 2, [60, 66, 80]);
+        rect(tex, 0, 4, size, 2, [18, 20, 27]);
+        for (let x = 6; x < size; x += 16) {
+            rect(tex, x, -2, 3, 3, [72, 78, 92]);
+            put(tex, x + 2, 0, [16, 18, 24]);
+        }
+        lightPool(tex, SIZE * 0.85, 0.8);
+        const left = size / 2 - 18;
+        const top = size / 2 - 12;
+        rect(tex, left, top, 36, 24, [20, 22, 26]);
+        rect(tex, left + 2, top + 2, 32, 20, [104, 106, 112]);
+        bevel(tex, left + 2, top + 2, 32, 20, [140, 142, 148], [52, 54, 60]);
+        rect(tex, left + 5, top + 5, 26, 14, [246, 220, 160], 0.65);
+        rect(tex, left + 5, top + 8, 26, 2, [255, 244, 210], 0.65);
+        rect(tex, left + 5, top + 14, 26, 2, [255, 244, 210], 0.65);
+        rect(tex, left + 17, top + 5, 2, 14, [150, 126, 88], 0.65);
         return tex;
     }
 
     window.RaycastTextures = {
         SIZE: SIZE,
+        PERIOD: PERIOD,
         create: function() {
-            const wall = stoneWall();
-            const floor = floorPlate();
-            const ceiling = ceilingPanels();
+            const walls = [stoneWall(7), stoneWall(17), stoneWall(31)];
+            const wall = walls[0];
             return {
-                walls: [wall, crackedWall(wall), ventedWall(wall)],
+                walls: walls,
+                details: [
+                    crackedWall(walls[0], [[[23, 33], [21, 37], [17, 40], [16, 44], [12, 47]], [[17, 40], [20, 42]]]),
+                    crackedWall(walls[2], [[[62, 4], [57, 5], [52, 9], [49, 10], [45, 15]], [[52, 9], [53, 12]]]),
+                    ventedWall(walls[1])
+                ],
                 terminals: [openTerminal(wall, true), openTerminal(wall, false)],
                 hacked: hackedTerminal(wall),
-                floor: floor,
-                litFloor: lightPool(floor, 0.8),
-                ceiling: ceiling,
-                lamp: lampPanel(ceiling)
+                floor: floorTexture(),
+                ceiling: ceilingTexture()
             };
         }
     };

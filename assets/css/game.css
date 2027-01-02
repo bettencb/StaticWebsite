@@ -60,9 +60,12 @@ body, html {
 }
 #interaction-prompt {
     position: absolute;
-    bottom: 20%;
-    width: 100%;
-    text-align: center;
+    bottom: 6%;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 12px;
+    background-color: rgba(0, 0, 0, 0.65);
+    white-space: nowrap;
     color: #fff;
     font-size: 1.5rem;
     text-shadow: 2px 2px 0 #000;
@@ -285,6 +288,10 @@ html.touch-mode #game-canvas {
 .touch-mode #interaction-prompt {
     bottom: calc(clamp(120px, 34vmin, 170px) + 70px + env(safe-area-inset-bottom, 0px));
     font-size: 1.2rem;
+}
+/* In landscape the thumbs are at the sides, so the prompt can sit low, clear of the screen text. */
+@media (orientation: landscape) {
+    .touch-mode #interaction-prompt { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 }
 .touch-mode #terminal-overlay .widget-container,
 .touch-mode #victory-overlay .widget-container {
