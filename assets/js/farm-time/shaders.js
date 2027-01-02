@@ -267,11 +267,12 @@
       float grit = gNear.g * 0.55 + gMid.g * 0.45;
       float drillRow = gNear.b;
 
-      // Base Midwestern late-summer pasture meadow (smooth organic mottling, ZERO grid!)
-      vec3 lushGrass = vec3(0.22, 0.32, 0.12);
-      vec3 dryGrass  = vec3(0.46, 0.43, 0.20);
-      vec3 albedo = mix(lushGrass, dryGrass, smoothstep(0.24, 0.76, gMid.r * 0.58 + gFar.r * 0.42));
-      albedo *= (0.88 + grit * 0.24);
+      // Base Midwestern late-summer pasture meadow (smooth organic mottling + fine blade grit, ZERO blur!)
+      vec3 gFine = texture(uGroundNoise, xz * 0.36 + vec2(0.11, 0.27)).rgb;
+      vec3 lushGrass = vec3(0.21, 0.31, 0.11);
+      vec3 dryGrass  = vec3(0.45, 0.41, 0.19);
+      vec3 albedo = mix(lushGrass, dryGrass, smoothstep(0.22, 0.78, gMid.r * 0.56 + gFar.r * 0.44));
+      albedo *= (0.82 + grit * 0.22 + (gFine.g - 0.5) * 0.22);
       float rough = 0.90;
 
       // Distant patchwork rolling hills beyond playable farm (soft organic warped field boundaries + texture!)
@@ -326,18 +327,23 @@
         }
       }
 
-      // ---- WARM LIMESTONE GRAVEL ROAD & FARMSTEAD YARD APRON (Textured aggregate, feathered border!) ----
+      // ---- WARM LIMESTONE GRAVEL ROAD & FARMSTEAD YARD APRON (Textured aggregate, wheel tracks & feathered ditch!) ----
       float dRoad = vMeta.y;
-      if (dRoad < 7.8) {
-        float edgeBreak = (soilNoise - 0.5) * 2.2 + (grit - 0.5) * 0.9;
-        float roadMask = 1.0 - smoothstep(3.2, 6.2, dRoad + edgeBreak);
-        // Warm dusty crushed-limestone aggregate (speckled pebble noise, zero flat lavender!)
-        float pebble = texture(uGroundNoise, xz * 0.65).g;
-        vec3 gravel = vec3(0.58, 0.53, 0.44) * (0.76 + pebble * 0.34 + soilNoise * 0.14);
-        float trackPair = exp(-pow(abs(dRoad - 1.15) * 1.9, 2.0));
-        gravel = mix(gravel, vec3(0.64, 0.59, 0.50), trackPair * 0.30);
-        float verge = 1.0 - smoothstep(3.0, 7.2, dRoad + edgeBreak * 0.5);
-        albedo = mix(albedo, mix(albedo, vec3(0.42, 0.39, 0.24), 0.42), verge * (1.0 - roadMask));
+      float roadHorizFade = 1.0 - smoothstep(145.0, 215.0, abs(xz.x));
+      if (dRoad < 9.5 && roadHorizFade > 0.01) {
+        float edgeBreak = (soilNoise - 0.5) * 2.0 + (grit - 0.5) * 0.85;
+        float roadMask = (1.0 - smoothstep(3.1, 5.8, dRoad + edgeBreak)) * roadHorizFade;
+        // Warm dusty crushed-limestone aggregate with dual darker compacted tire wheel-track bands!
+        float pebble = texture(uGroundNoise, xz * 0.78).g;
+        float pebbleFine = texture(uGroundNoise, xz * 1.95).r;
+        vec3 gravel = vec3(0.56, 0.51, 0.42) * (0.72 + pebble * 0.32 + pebbleFine * 0.16 + soilNoise * 0.10);
+        float trackPair = exp(-pow(abs(dRoad - 1.20) * 2.2, 2.0));
+        gravel = mix(gravel, vec3(0.44, 0.39, 0.31) * (0.85 + pebble * 0.25), trackPair * 0.46);
+        // Subtle grassy roadside ditch dip shading right outside the gravel shoulder
+        float ditchBand = exp(-pow((dRoad - 6.6) * 0.55, 2.0)) * roadHorizFade;
+        albedo *= (1.0 - ditchBand * 0.18);
+        float verge = (1.0 - smoothstep(2.9, 6.8, dRoad + edgeBreak * 0.5)) * roadHorizFade;
+        albedo = mix(albedo, mix(albedo, vec3(0.40, 0.37, 0.22), 0.48), verge * (1.0 - roadMask));
         albedo = mix(albedo, gravel, roadMask);
         rough = mix(rough, 0.94, roadMask);
       }
@@ -706,10 +712,11 @@
       // Reflective tinted panoramic cab glass (extra == 4) — sleek dark automotive smoke glass!
       float alpha = uAlphaOverride;
       if (extra > 3.5 && extra < 4.5) {
-        float glassFres = 0.16 + 0.78 * pow(1.0 - ndv, 3.2);
-        vec3 darkGlass = vec3(0.02, 0.035, 0.05);
-        col = mix(darkGlass, rawEnv * 0.78 + uSunColor * specPow * shadow * 3.5, glassFres);
-        alpha = mix(0.60, 0.95, glassFres);
+        float glassFres = 0.12 + 0.68 * pow(1.0 - ndv, 3.0);
+        vec3 darkGlass = vec3(0.018, 0.028, 0.042);
+        vec3 coolEnv = mix(rawEnv * vec3(0.55, 0.68, 0.82), uSkyZenith * 0.9, 0.35);
+        col = mix(darkGlass, coolEnv * 0.52 + uSunColor * specPow * shadow * 3.0, glassFres);
+        alpha = mix(0.62, 0.94, glassFres);
       }
 
       col = applyAerialFog(col, vWorldPos, uCamPos);

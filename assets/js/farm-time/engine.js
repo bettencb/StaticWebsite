@@ -84,6 +84,7 @@
       // Build 3D world & machinery geometry
       this.combineMeshes = FT.Geometry.buildCombineMeshes(gl);
       this.cartMeshes = FT.Geometry.buildGrainCartMeshes(gl);
+      this.truckMeshes = FT.Geometry.buildSemiTruckMeshes(gl);
       this.forest = FT.Geometry.buildForestMeshes(gl);
       this.worldProps = FT.Geometry.buildWorldProps(gl);
       this.terrainMesh = FT.Geometry.buildTerrainMesh(gl);
@@ -160,6 +161,41 @@
         called: false,
         fillBushels: 110,
         capacity: 1100,
+      };
+
+      // Semi Grain Truck + 42-ft Aluminum Hopper Trailer (parked along south gravel turnout waiting for harvest!)
+      const truckStartX = -46.0;
+      const truckStartZ = FT.Math.WORLD.ROAD_Z + Math.sin(truckStartX * 0.012) * 3.0;
+      this.truckHome = { x: truckStartX, z: truckStartZ, yaw: Math.PI * 0.5 };
+      this.truck = {
+        x: this.truckHome.x,
+        z: this.truckHome.z,
+        y: FT.Math.getTerrainHeight(this.truckHome.x, this.truckHome.z),
+        yaw: this.truckHome.yaw,
+        trailerYaw: this.truckHome.yaw,
+        pitch: 0,
+        roll: 0,
+        trailerPitch: 0,
+        steerAngle: 0,
+        speed: 0,
+        wheelSpin: 0,
+        lightsOn: false,
+      };
+
+      // Cash-Out Departure Choreography & Elevator Settlement State
+      this.harvestElapsed = 0;
+      this.ticketSeq = 27041;
+      this.cashout = {
+        active: false,
+        summaryShown: false,
+        timer: 0,
+        combinePath: [],
+        combineWp: 0,
+        cartPath: [],
+        cartWp: 0,
+        headerDetached: false,
+        headerSpot: null,
+        settlement: null,
       };
 
       // Camera Orbit / Smooth Follow State
@@ -462,6 +498,16 @@
         this.startGame();
         return;
       }
+      if (this.cashout.active) {
+        if (code === 'Enter' || code === 'Space' || code === 'Escape') {
+          if (!this.cashout.summaryShown) this.showSettlementSummary();
+        }
+        return;
+      }
+      if (code === 'Enter' && this.field.getHarvestPercent() >= 90.0) {
+        this.triggerCashOut();
+        return;
+      }
       if (code === 'Space' || code === 'KeyH') {
         this.toggleHeader();
       } else if (code === 'KeyO') {
@@ -493,12 +539,21 @@
     }
 
     startGame() {
+      const wasStarted = this.started;
       this.started = true;
       this.audio.init();
       const overlay = document.getElementById('start-overlay');
       if (overlay) overlay.classList.add('hidden');
       const hudRoot = document.getElementById('hud-root');
       if (hudRoot) hudRoot.classList.add('visible');
+      // Snap chase camera cleanly outside the combine so it never passes through the hopper on start!
+      if (!wasStarted) {
+        this.cam.orbitYaw = 0.42;
+        this.cam.orbitPitch = 0.24;
+        this.cam.orbitDist = 17.5;
+        this.cam.userOrbited = false;
+        this.snapCamera();
+      }
     }
 
     toggleHeader() {
@@ -537,17 +592,27 @@
     }
 
     switchCrop(cropId) {
+      this.exitCashOutUI();
       this.field.reset(cropId);
       this.combine.tankBushels = 0;
+      this.combine.totalBushels = 0;
+      this.cart.fillBushels = 0;
+      this.harvestElapsed = 0;
       this.resetCombinePosition();
+      this.resetCrewVehicles();
       this.field.precutOpeningSwath(-46.0, 62.0, -46.0, 20.5, 10.4);
       this.showToast('Field Planted: ' + this.field.crop.name);
     }
 
     freshField() {
+      this.exitCashOutUI();
       this.field.reset(this.field.crop.id);
       this.combine.tankBushels = 0;
+      this.combine.totalBushels = 0;
+      this.cart.fillBushels = 0;
+      this.harvestElapsed = 0;
       this.resetCombinePosition();
+      this.resetCrewVehicles();
       this.showToast('Fresh Uncut ' + this.field.crop.name + ' Field Ready');
     }
 
@@ -557,7 +622,199 @@
       this.combine.yaw = Math.PI;
       this.combine.speed = 0;
       this.combine.steerAngle = 0;
+      this.combine.headerTargetDown = true;
+      this.combine.augerTargetOut = false;
+      this.combine.unloading = false;
       this.combine.y = FT.Math.getTerrainHeight(this.combine.x, this.combine.z);
+    }
+
+    resetCrewVehicles() {
+      this.cart.x = this.cartHome.x;
+      this.cart.z = this.cartHome.z;
+      this.cart.y = FT.Math.getTerrainHeight(this.cartHome.x, this.cartHome.z);
+      this.cart.yaw = this.cartHome.yaw;
+      this.cart.speed = 0;
+      this.cart.called = false;
+
+      this.truck.x = this.truckHome.x;
+      this.truck.z = this.truckHome.z;
+      this.truck.y = FT.Math.getTerrainHeight(this.truckHome.x, this.truckHome.z);
+      this.truck.yaw = this.truckHome.yaw;
+      this.truck.trailerYaw = this.truckHome.yaw;
+      this.truck.speed = 0;
+      this.truck.steerAngle = 0;
+      this.truck.pitch = 0;
+      this.truck.roll = 0;
+      this.truck.trailerPitch = 0;
+      this.truck.lightsOn = false;
+    }
+
+    exitCashOutUI() {
+      this.cashout.active = false;
+      this.cashout.summaryShown = false;
+      this.cashout.headerDetached = false;
+      this.cashout.headerSpot = null;
+      this.cashout.timer = 0;
+      this.workLights = TIME_PRESETS[this.timePresetIdx].lightsDefault;
+      document.body.classList.remove('cashout-cinema');
+      const cin = document.getElementById('exit-cinema-ui');
+      if (cin) cin.classList.remove('active');
+      const settle = document.getElementById('settlement-overlay');
+      if (settle) settle.classList.remove('open');
+      const hudRoot = document.getElementById('hud-root');
+      if (hudRoot && this.started) hudRoot.classList.add('visible');
+    }
+
+    roadZAt(x) {
+      return FT.Math.WORLD.ROAD_Z + Math.sin(x * 0.012) * 3.0;
+    }
+
+    triggerCashOut() {
+      if (this.cashout.active) return;
+      if (this.field.getHarvestPercent() < 90.0) return;
+
+      this.cashout.active = true;
+      this.cashout.summaryShown = false;
+      this.cashout.headerDetached = false;
+      this.cashout.headerSpot = null;
+      this.cashout.timer = 0;
+      this.cashout.settlement = this.computeSettlement();
+
+      // Prepare combine for road transport: raise header, fold auger, turn on road LEDs & flashing beacons!
+      this.combine.headerTargetDown = false;
+      this.combine.augerTargetOut = false;
+      this.combine.unloading = false;
+      this.cart.called = false;
+      this.workLights = true;
+      this.truck.lightsOn = true;
+      this.audio.triggerHydraulic(0.65);
+
+      // Build clean waypoint route from current combine position -> wide open SW gate (x=-66) -> south gravel road -> eastbound!
+      const cPath = [];
+      if (this.combine.z < 40 || this.combine.x > -24) {
+        cPath.push({ x: -62.0, z: 52.0, maxSpd: 16.5 });
+      }
+      cPath.push({ x: -66.0, z: 66.5, maxSpd: 13.0 }); // dead-center in wide open SW gate (12m+ clearance from fence posts!)
+      cPath.push({ x: -63.0, z: this.roadZAt(-63.0), maxSpd: 11.2 });
+      for (let rx = -44; rx <= 260; rx += 22) {
+        cPath.push({ x: rx, z: this.roadZAt(rx), maxSpd: 11.0 });
+      }
+      this.cashout.combinePath = cPath;
+      this.cashout.combineWp = 0;
+
+      // Build grain cart + tractor convoy path behind the combine (enters SW gate cleanly right behind combine!)
+      const gPath = [];
+      if (this.cart.z < 46 || this.cart.x > -42) {
+        gPath.push({ x: -66.0, z: 54.0, maxSpd: 13.5 });
+      }
+      gPath.push({ x: -67.5, z: 67.5, maxSpd: 12.2 });
+      gPath.push({ x: -67.5, z: this.roadZAt(-67.5), maxSpd: 11.5 });
+      for (let rx = -48; rx <= 260; rx += 22) {
+        gPath.push({ x: rx, z: this.roadZAt(rx), maxSpd: 11.2 });
+      }
+      this.cashout.cartPath = gPath;
+      this.cashout.cartWp = 0;
+      this.cashout.truckRolling = false;
+
+      // Hide HUD & site back-link cleanly; show cinematic letterbox with Beat 1 caption
+      document.body.classList.add('cashout-cinema');
+      const hudRoot = document.getElementById('hud-root');
+      if (hudRoot) hudRoot.classList.remove('visible');
+      const cashBtn = document.getElementById('cashout-btn');
+      if (cashBtn) cashBtn.classList.remove('show');
+      const cap = document.getElementById('cinema-caption');
+      if (cap) cap.textContent = 'Wrapping Up Harvest...';
+      const cin = document.getElementById('exit-cinema-ui');
+      if (cin) cin.classList.add('active');
+    }
+
+    computeSettlement() {
+      const crop = this.field.crop;
+      const pct = this.field.getHarvestPercent();
+      const acres = this.field.getAcresHarvested();
+      // Derive authentic real-world bushels from acres harvested (with subtle yield variation)
+      const yieldBonus = 1.0 + Math.min(0.08, Math.max(0, (pct - 90) * 0.008));
+      const grossBu = Math.max(1, acres * crop.yieldBuPerAcre * yieldBonus);
+      const testWt = +(crop.stdTestWeight + 0.8 + Math.min(0.8, (pct - 90) * 0.08)).toFixed(1);
+      const moisture = +(crop.baseMoisture - 0.3).toFixed(1);
+      const dockPct = 0.4; // 0.4% clean modern rotary combine dockage
+      const netLbs = Math.round(grossBu * testWt);
+      const payableBu = +(grossBu * (1 - dockPct / 100)).toFixed(1);
+
+      const bid = crop.cashPricePerBu;
+      const grossVal = +(payableBu * bid).toFixed(2);
+      const premRate = 0.18; // high test-weight / clean grade premium
+      const premium = +(payableBu * premRate).toFixed(2);
+      const feeRate = 0.08; // elevator handling & commodity check-off
+      const fees = +(payableBu * feeRate).toFixed(2);
+      const cleanSweep = pct >= 98.0 ? 150.0 : 0.0;
+      const netCheck = +(grossVal + premium - fees + cleanSweep).toFixed(2);
+      const avgYield = acres > 0.01 ? grossBu / acres : crop.yieldBuPerAcre;
+
+      const secs = Math.max(1, Math.round(this.harvestElapsed));
+      const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+      const ss = String(secs % 60).padStart(2, '0');
+      const ticket = 'PV-' + (this.ticketSeq++);
+
+      return {
+        ticket,
+        gradeName: crop.gradeName,
+        cropName: crop.name,
+        pct,
+        acres,
+        timeStr: `${mm}:${ss}`,
+        grossBu,
+        netLbs,
+        testWt,
+        moisture,
+        dockPct,
+        payableBu,
+        bid,
+        grossVal,
+        premium,
+        fees,
+        cleanSweep,
+        netCheck,
+        avgYield,
+      };
+    }
+
+    showSettlementSummary() {
+      if (this.cashout.summaryShown) return;
+      this.cashout.summaryShown = true;
+      const s = this.cashout.settlement || this.computeSettlement();
+      const fmtMoney = (v) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const fmtInt = (v) => Math.round(v).toLocaleString('en-US');
+      const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+
+      set('settle-ticket', s.ticket);
+      set('settle-grade', s.gradeName);
+      set('settle-coverage', `${s.pct.toFixed(1)}% (${s.acres.toFixed(2)} ac)`);
+      set('settle-time', s.timeStr);
+      set('settle-gross-bu', `${s.grossBu.toFixed(1)} bu`);
+      set('settle-net-lbs', `${fmtInt(s.netLbs)} lbs`);
+      set('settle-tw-moist', `${s.testWt.toFixed(1)} lb/bu \u00B7 ${s.moisture.toFixed(1)}%`);
+      set('settle-yield', `${s.avgYield.toFixed(1)} bu/ac`);
+      set('settle-pay-bu', `${s.payableBu.toFixed(1)} bu`);
+      set('settle-bid', `$${s.bid.toFixed(2)}/bu`);
+      set('settle-gross-val', fmtMoney(s.grossVal));
+      set('settle-premium', '+' + fmtMoney(s.premium));
+      set('settle-fees', '-' + fmtMoney(s.fees));
+      set('settle-bonus', s.cleanSweep > 0 ? '+' + fmtMoney(s.cleanSweep) : '$0.00');
+      const bonusEl = document.getElementById('settle-bonus');
+      if (bonusEl) {
+        bonusEl.classList.toggle('val-pos', s.cleanSweep > 0);
+        bonusEl.classList.toggle('val-muted', s.cleanSweep <= 0);
+      }
+      set('settle-bonus-note', s.cleanSweep > 0 ? '(Earned!)' : '(98%+ needed)');
+      const realized = s.payableBu > 0.01 ? (s.netCheck / s.payableBu) : s.bid;
+      set('settle-net-price', `$${realized.toFixed(2)}/bu`);
+      set('settle-net-pay', fmtMoney(s.netCheck));
+
+      const cin = document.getElementById('exit-cinema-ui');
+      if (cin) cin.classList.remove('active');
+      const overlay = document.getElementById('settlement-overlay');
+      if (overlay) overlay.classList.add('open');
     }
 
     showToast(msg) {
@@ -652,6 +909,8 @@
         tcCamVal: $('tc-cam-val'),
         minimap: $('hud-minimap'),
         alert: $('hud-alert'),
+        cashoutBtn: $('cashout-btn'),
+        cashoutPct: $('cashout-pct'),
       };
       if (this.hud.minimap) {
         this.minimapCtx = this.hud.minimap.getContext('2d');
@@ -704,6 +963,20 @@
       wire('help-close', () => {
         const panel = $('help-modal');
         if (panel) panel.classList.remove('open');
+      });
+      wire('cashout-btn', () => this.triggerCashOut());
+      wire('btn-skip-exit', () => this.showSettlementSummary());
+      wire('btn-settle-next', () => {
+        const order = ['wheat', 'barley', 'corn'];
+        const next = order[(order.indexOf(this.field.crop.id) + 1) % order.length];
+        this.switchCrop(next);
+      });
+      wire('btn-settle-again', () => this.freshField());
+      wire('btn-settle-stay', () => {
+        const overlay = $('settlement-overlay');
+        if (overlay) overlay.classList.remove('open');
+        const hudRoot = $('hud-root');
+        if (hudRoot) hudRoot.classList.add('visible');
       });
 
       // Fullscreen toggle button + cross-browser state sync
@@ -834,6 +1107,16 @@
     // =========================================================================
     update(dt) {
       this.time += dt;
+      if (this.started && !this.cashout.active) {
+        this.harvestElapsed += dt;
+      }
+
+      // If Cash-Out Departure Sequence is active, run autonomous convoy choreography!
+      if (this.cashout.active) {
+        this.updateCashOut(dt);
+        return;
+      }
+
       const c = this.combine;
       const { clamp, lerp, getTerrainHeight, pondDistNorm, WORLD } = FT.Math;
 
@@ -1110,6 +1393,21 @@
       }
 
       // 6. Update Particles
+      this.updateParticles(dt);
+
+      // 7. Update Camera & Audio & HUD
+      this.updateCamera(dt, nFwdX, nFwdZ, nLeftX, nLeftZ);
+      this.audio.update({
+        rpmNorm: c.rpmNorm,
+        cropLoad: c.cropLoad,
+        headerDown: c.headerPos > 0.5,
+        unloading: c.unloading,
+        inCab: this.camModeIdx === 1,
+      });
+      this.updateHUD();
+    }
+
+    updateParticles(dt) {
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
         p.age += dt;
@@ -1122,32 +1420,264 @@
         p.z += p.vz * dt;
         p.rot += p.rotVel * dt;
         if (p.kind === 0) {
-          // Dust cloud expands, slows down, drifts gently upward & downwind
           p.vx *= Math.pow(0.45, dt);
           p.vz *= Math.pow(0.45, dt);
           p.vx += 0.55 * dt;
           p.vy *= Math.pow(0.6, dt);
         } else if (p.kind === 1) {
-          // Straw shred falls with air drag
           p.vy -= 4.2 * dt;
           p.vx *= Math.pow(0.35, dt);
           p.vz *= Math.pow(0.35, dt);
         } else {
-          // Heavy grain stream accelerates downward into hopper
           p.vy -= 9.8 * dt;
         }
       }
+    }
 
-      // 7. Update Camera & Audio & HUD
-      this.updateCamera(dt, nFwdX, nFwdZ, nLeftX, nLeftZ);
+    // Autonomous Convoy Departure Choreography: Semi Grain Truck + Combine Harvester + Grain Cart leave the field!
+    updateCashOut(dt) {
+      const { clamp, lerp, getTerrainHeight } = FT.Math;
+      const co = this.cashout;
+      const c = this.combine;
+      const tr = this.truck;
+      const cart = this.cart;
+      co.timer += dt;
+
+      // 1. Smoothly finish raising header & folding unloading auger
+      c.headerPos += (0.0 - c.headerPos) * Math.min(1, dt * 3.8);
+      c.augerAngle += (0.0 - c.augerAngle) * Math.min(1, dt * 3.5);
+      c.cropLoad = lerp(c.cropLoad, 0, Math.min(1, dt * 5.0));
+
+      // 2. Synchronized Semi Grain Truck Departure!
+      // Waits with lights glowing until combine approaches the SW gate (z > 44 or timer > 2.4s), then leads the convoy
+      // cleanly ~22-26m ahead of the combine on the gravel road!
+      if (!co.truckRolling && (c.z > 44.0 || co.timer > 2.4)) {
+        co.truckRolling = true;
+        this.audio.triggerHydraulic(0.5);
+      }
+      if (co.truckRolling) {
+        const distAhead = tr.x - c.x;
+        let targetSpd = 10.2;
+        if (c.z < 70) targetSpd = 4.6;
+        else if (distAhead > 27) targetSpd = 8.4;
+        else if (distAhead < 20) targetSpd = 12.2;
+
+        tr.speed = lerp(tr.speed, targetSpd, Math.min(1, dt * 1.45));
+        const lookX = tr.x + 12.0;
+        const lookZ = this.roadZAt(lookX);
+        const desYaw = Math.atan2(lookX - tr.x, lookZ - tr.z);
+        let diffT = desYaw - tr.yaw;
+        while (diffT > Math.PI) diffT -= Math.PI * 2;
+        while (diffT < -Math.PI) diffT += Math.PI * 2;
+        tr.steerAngle = clamp(diffT * 1.4, -0.42, 0.42);
+        tr.yaw += clamp(diffT, -1.2 * dt, 1.2 * dt);
+
+        const tfx = Math.sin(tr.yaw), tfz = Math.cos(tr.yaw);
+        tr.x += tfx * tr.speed * dt;
+        tr.z += tfz * tr.speed * dt;
+        tr.wheelSpin += (tr.speed / 0.54) * dt;
+
+        // Articulated 5th-Wheel Trailer Hitch Kinematics
+        const trailerLen = 9.25;
+        const dTrlYaw = (tr.speed / trailerLen) * Math.sin(tr.yaw - tr.trailerYaw) * dt;
+        tr.trailerYaw += dTrlYaw;
+
+        const hFront = getTerrainHeight(tr.x + tfx * 5.3, tr.z + tfz * 5.3);
+        const hRear = getTerrainHeight(tr.x - tfx * 0.8, tr.z - tfz * 0.8);
+        tr.y = lerp(tr.y, (hFront + hRear) * 0.5, Math.min(1, dt * 12));
+        tr.pitch = lerp(tr.pitch, Math.atan2(hRear - hFront, 6.1), Math.min(1, dt * 8));
+        const trlBackX = tr.x - Math.sin(tr.trailerYaw) * 9.4;
+        const trlBackZ = tr.z - Math.cos(tr.trailerYaw) * 9.4;
+        const hTrlBack = getTerrainHeight(trlBackX, trlBackZ);
+        tr.trailerPitch = lerp(tr.trailerPitch, Math.atan2(hTrlBack - tr.y, 9.4), Math.min(1, dt * 8));
+
+        // Subtle, earthy low-emitted dry-gravel dust wake right behind trailer rear tires (keeps trailing convoy crystal clear!)
+        if (tr.speed > 2.2) {
+          const dustCol = [0.66, 0.56, 0.41];
+          const tlx = Math.cos(tr.trailerYaw), tlz = -Math.sin(tr.trailerYaw);
+          const tfxT = Math.sin(tr.trailerYaw), tfzT = Math.cos(tr.trailerYaw);
+          for (let dp = 0; dp < 2; dp++) {
+            const side = (dp === 0 ? -0.96 : 0.96) + (Math.random() - 0.5) * 0.45;
+            const along = 0.6 + Math.random() * 1.1;
+            this.spawnParticle(
+              trlBackX + tlx * side - tfxT * along,
+              hTrlBack + 0.14 + Math.random() * 0.18,
+              trlBackZ + tlz * side - tfzT * along,
+              -tfxT * (0.7 + Math.random() * 0.9) + 0.35 + (Math.random() - 0.5) * 0.4,
+              0.20 + Math.random() * 0.36,
+              -tfzT * (0.7 + Math.random() * 0.9) + (Math.random() - 0.5) * 0.5,
+              0.58 + Math.random() * 0.42,
+              2.9 + Math.random() * 1.2,
+              1.7 + Math.random() * 0.6,
+              dustCol,
+              0.075 + Math.random() * 0.035,
+              0
+            );
+          }
+        }
+      }
+
+      // 3. Drive Combine Harvester autonomously off the field -> SW gate (unhooks 35-ft header on headland!) -> eastbound gravel road!
+      if (co.combineWp < co.combinePath.length) {
+        const wp = co.combinePath[co.combineWp];
+        const dx = wp.x - c.x;
+        const dz = wp.z - c.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 4.5 && co.combineWp < co.combinePath.length - 1) {
+          co.combineWp++;
+        }
+        const desYaw = Math.atan2(dx, dz);
+        let diff = desYaw - c.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+
+        const targetSteer = clamp(diff * 0.95, -0.54, 0.54);
+        c.steerAngle += (targetSteer - c.steerAngle) * Math.min(1, dt * 5.2);
+
+        const turnFactor = Math.max(0.45, 1.0 - Math.abs(diff) * 0.55);
+        const desiredSpd = co.timer < 0.45 ? 0 : wp.maxSpd * turnFactor;
+        c.speed += (desiredSpd - c.speed) * Math.min(1, dt * 2.8);
+
+        const turnRate = clamp(diff * 1.9, -1.35, 1.35);
+        c.yaw += turnRate * Math.min(1, c.speed / 3.5) * dt;
+        c.x += Math.sin(c.yaw) * c.speed * dt;
+        c.z += Math.cos(c.yaw) * c.speed * dt;
+        c.wheelSpin += (c.speed / 0.98) * dt;
+        c.rpmNorm = lerp(c.rpmNorm, 0.55 + (c.speed / 14.0) * 0.35, Math.min(1, dt * 3));
+
+        // Authentic road transport: park the wide 35-ft draper header neatly on the SW field headland before rolling onto the narrow country gravel road!
+        if (!co.headerDetached && c.z > 65.5) {
+          co.headerDetached = true;
+          const hx = -69.5, hz = 60.5;
+          co.headerSpot = { x: hx, y: getTerrainHeight(hx, hz) + 0.08, z: hz, yaw: Math.PI * 0.5 };
+          const cap = document.getElementById('cinema-caption');
+          if (cap) cap.textContent = 'Hauling Harvest to Prairie Valley Elevator...';
+        }
+
+        const nFwdX = Math.sin(c.yaw), nFwdZ = Math.cos(c.yaw);
+        const nLeftX = Math.cos(c.yaw), nLeftZ = -Math.sin(c.yaw);
+        const hFL = getTerrainHeight(c.x + nFwdX * 1.5 + nLeftX * 1.9, c.z + nFwdZ * 1.5 + nLeftZ * 1.9);
+        const hFR = getTerrainHeight(c.x + nFwdX * 1.5 - nLeftX * 1.9, c.z + nFwdZ * 1.5 - nLeftZ * 1.9);
+        const hRL = getTerrainHeight(c.x - nFwdX * 2.7 + nLeftX * 1.4, c.z - nFwdZ * 2.7 + nLeftZ * 1.4);
+        const hRR = getTerrainHeight(c.x - nFwdX * 2.7 - nLeftX * 1.4, c.z - nFwdZ * 2.7 - nLeftZ * 1.4);
+        c.y = lerp(c.y, (hFL + hFR + hRL + hRR) * 0.25, Math.min(1, dt * 12));
+        c.pitch = lerp(c.pitch, Math.atan2((hRL + hRR) * 0.5 - (hFL + hFR) * 0.5, 4.2), Math.min(1, dt * 9));
+        c.roll = lerp(c.roll, Math.atan2((hFL + hRL) * 0.5 - (hFR + hRR) * 0.5, 3.3), Math.min(1, dt * 9));
+
+        // Continuous low stubble/gravel tire dust from Beat 1 through Beat 2 (zero abrupt pop-in!)
+        if (c.speed > 2.4 && Math.random() < 0.72) {
+          const onRoad = c.z > 65;
+          const dustCol = onRoad ? [0.66, 0.56, 0.41] : [0.74, 0.62, 0.36];
+          const side = (Math.random() < 0.5 ? -1.65 : 1.65) + (Math.random() - 0.5) * 0.4;
+          this.spawnParticle(
+            c.x - nFwdX * 2.6 + nLeftX * side,
+            c.y + 0.18 + Math.random() * 0.18,
+            c.z - nFwdZ * 2.6 + nLeftZ * side,
+            -nFwdX * 0.75 + 0.35 + (Math.random() - 0.5) * 0.4,
+            0.20 + Math.random() * 0.35,
+            -nFwdZ * 0.75 + (Math.random() - 0.5) * 0.4,
+            0.55 + Math.random() * 0.38,
+            2.6 + Math.random() * 1.0,
+            1.6 + Math.random() * 0.5,
+            dustCol,
+            onRoad ? 0.08 : 0.065,
+            0
+          );
+        }
+      }
+
+      // 4. Grain Cart + Utility Tractor joins single-file convoy cleanly BEHIND the combine on the gravel road!
+      const cartMayStart = c.z > 50.0 || co.timer > 2.8;
+      if (cartMayStart && co.cartWp < co.cartPath.length) {
+        const gwp = co.cartPath[co.cartWp];
+        const dx = gwp.x - cart.x;
+        const dz = gwp.z - cart.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 4.5 && co.cartWp < co.cartPath.length - 1) co.cartWp++;
+        const distToCombine = Math.hypot(c.x - cart.x, c.z - cart.z);
+        const desYaw = Math.atan2(dx, dz);
+        let diff = desYaw - cart.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        cart.yaw += clamp(diff, -1.8 * dt, 1.8 * dt);
+        let wantSpd = gwp.maxSpd;
+        if (cart.z > 72 && c.z > 72) {
+          // Match combine's eastbound gravel road speed at clean ~20-24m convoy spacing!
+          const gap = c.x - cart.x;
+          if (gap < 18) wantSpd = Math.max(4.0, c.speed * 0.72);
+          else if (gap > 25) wantSpd = Math.min(13.0, c.speed * 1.18);
+          else wantSpd = c.speed;
+        } else if (distToCombine < 16.0) {
+          wantSpd = Math.min(gwp.maxSpd, Math.max(0, c.speed * 0.55));
+        }
+        cart.speed = lerp(cart.speed, wantSpd, Math.min(1, dt * 2.6));
+        cart.x += Math.sin(cart.yaw) * cart.speed * dt;
+        cart.z += Math.cos(cart.yaw) * cart.speed * dt;
+        cart.y = lerp(cart.y, getTerrainHeight(cart.x, cart.z), Math.min(1, dt * 10));
+      }
+
+      // 5. Two-Beat Cinematic Departure Camera (Frames BOTH Semi Truck + Combine Harvester together in Convoy!)
+      if (!this.freeCamOverride) {
+        let desPos, desTarget;
+        if (c.z < 64.0 && co.timer < 4.2) {
+          // Beat 1: Sweeping tracking shot showing header lifting high & combine rolling off stubble toward the SW gate & waiting semi!
+          const tNorm = clamp(co.timer / 4.2, 0, 1);
+          desTarget = [
+            lerp(c.x, (c.x + tr.x) * 0.5, tNorm * 0.48),
+            c.y + 2.2,
+            lerp(c.z, (c.z + tr.z) * 0.5, tNorm * 0.48),
+          ];
+          desPos = [
+            c.x + 15.0 + tNorm * 9.0,
+            Math.max(c.y + 5.6, getTerrainHeight(c.x + 15.0, c.z + 18.0) + 3.5),
+            c.z + 18.0 + tNorm * 5.0,
+          ];
+        } else {
+          // Beat 2: Iconic roadside golden-hour convoy shot positioned AHEAD of the Semi Truck on the open south shoulder!
+          // Frames the ENTIRE Midnight Navy Semi Cab + 42-ft Aluminum Trailer (right-center) AND the Combine Harvester (left-center)
+          // rolling eastbound together in convoy, with the golden harvested field, red barn & silos sweeping behind!
+          const targetX = tr.x * 0.56 + c.x * 0.44;
+          const targetZ = tr.z * 0.56 + c.z * 0.44;
+          desTarget = [targetX, tr.y + 2.1, targetZ];
+          const camX = Math.max(targetX + 26.0, tr.x + 21.5);
+          const camZ = this.roadZAt(camX) + 17.5;
+          const camY = getTerrainHeight(camX, camZ) + 5.2;
+          desPos = [camX, camY, camZ];
+        }
+        // Defensive tree-clearance guard so cinematic departure camera NEVER clips inside foliage!
+        if (this.forest && this.forest.positions) {
+          for (let ti = 0; ti < this.forest.positions.length; ti++) {
+            const tp = this.forest.positions[ti];
+            const tdx = desPos[0] - tp.x;
+            const tdz = desPos[2] - tp.z;
+            const td = Math.hypot(tdx, tdz);
+            const minClear = 8.5 * tp.scale;
+            if (td < minClear && td > 0.01) {
+              desPos[0] = tp.x + (tdx / td) * minClear;
+              desPos[2] = tp.z + (tdz / td) * minClear;
+            }
+          }
+        }
+        const smooth = Math.min(1, dt * 3.2);
+        for (let i = 0; i < 3; i++) {
+          this.cam.pos[i] = lerp(this.cam.pos[i], desPos[i], smooth);
+          this.cam.target[i] = lerp(this.cam.target[i], desTarget[i], smooth);
+        }
+      }
+
+      // Trigger Elevator Settlement Statement smoothly after dramatic 3-vehicle convoy roll-out (~10.2s)!
+      if (co.timer >= 10.2 && !co.summaryShown) {
+        this.showSettlementSummary();
+      }
+
+      this.updateParticles(dt);
       this.audio.update({
         rpmNorm: c.rpmNorm,
-        cropLoad: c.cropLoad,
-        headerDown: c.headerPos > 0.5,
-        unloading: c.unloading,
-        inCab: this.camModeIdx === 1,
+        cropLoad: 0,
+        headerDown: false,
+        unloading: false,
+        inCab: false,
       });
-      this.updateHUD();
     }
 
     updateGrainCart(dt, fwdX, fwdZ, leftX, leftZ) {
@@ -1367,13 +1897,23 @@
       if (h.tcAugerBtn) {
         h.tcAugerBtn.classList.toggle('active', c.augerTargetOut);
         h.tcAugerBtn.classList.toggle('urgent', pct >= 85 && this.cart.called && !c.augerTargetOut);
-        if (h.tcAugerVal) h.tcAugerVal.textContent = c.augerTargetOut ? 'OUT' : 'In';
+        if (h.tcAugerVal) h.tcAugerVal.textContent = c.augerTargetOut ? 'OUT' : 'Folded';
       }
       if (h.tcCamVal) h.tcCamVal.textContent = CAM_MODES[this.camModeIdx];
 
+      // Show golden Cash-Out CTA smoothly once >= 90.0% of the field is harvested!
+      const harvestPct = this.field.getHarvestPercent();
+      if (h.cashoutBtn) {
+        const readyToCashOut = this.started && !this.cashout.active && harvestPct >= 90.0;
+        h.cashoutBtn.classList.toggle('show', readyToCashOut);
+        if (readyToCashOut && h.cashoutPct) {
+          h.cashoutPct.textContent = harvestPct.toFixed(1) + '%';
+        }
+      }
+
       if (h.alert) {
         const isTouch = !!(window.TouchControls && window.TouchControls.isTouch());
-        if (pct >= 100) {
+        if (pct >= 100 && harvestPct < 90.0) {
           h.alert.textContent = isTouch
             ? 'GRAIN TANK FULL — Tap CART & AUGER to Unload'
             : 'GRAIN TANK FULL — Press [G] to Call Cart & [O] to Unload';
@@ -1388,7 +1928,7 @@
 
       // Refresh minimap every 3rd frame
       if (this.minimapCtx && ((this._frameCount || 0) % 3 === 0)) {
-        this.field.renderMinimap(this.minimapCtx, h.minimap.width, h.minimap.height, c, this.cart);
+        this.field.renderMinimap(this.minimapCtx, h.minimap.width, h.minimap.height, c, this.cart, this.truck);
       }
     }
 
@@ -1427,11 +1967,17 @@
       Mat4.rotateX(mBase, mBase, c.pitch);
       Mat4.rotateZ(mBase, mBase, c.roll);
 
-      // Draper Header (raises smoothly around feeder pivot [0, 1.05, 4.45])
+      // Draper Header (lifts smoothly & stays nearly level <= 5 deg, or parks on SW headland during road convoy!)
       const mHeader = Mat4.create();
-      Mat4.copy(mHeader, mBase);
-      Mat4.translate(mHeader, mHeader, 0, 0.85 + (1.0 - c.headerPos) * 1.15, 4.45);
-      Mat4.rotateX(mHeader, mHeader, -(1.0 - c.headerPos) * 0.22);
+      if (this.cashout && this.cashout.headerDetached && this.cashout.headerSpot) {
+        const hs = this.cashout.headerSpot;
+        Mat4.translate(mHeader, mHeader, hs.x, hs.y + 0.55, hs.z);
+        Mat4.rotateY(mHeader, mHeader, hs.yaw);
+      } else {
+        Mat4.copy(mHeader, mBase);
+        Mat4.translate(mHeader, mHeader, 0, 0.85 + (1.0 - c.headerPos) * 0.82, 4.45);
+        Mat4.rotateX(mHeader, mHeader, -(1.0 - c.headerPos) * 0.07);
+      }
 
       // Rotating Pickup Reel (mounted inside header at [0, 0.58, 1.48])
       const mReel = Mat4.create();
@@ -1488,6 +2034,60 @@
       return { mCart, mCartGrain, fillFrac };
     }
 
+    buildTruckMatrices() {
+      const { Mat4 } = FT.Math;
+      const tr = this.truck;
+
+      // Tractor cab world matrix (origin at 5th-wheel kingpin!)
+      const mCab = Mat4.create();
+      Mat4.translate(mCab, mCab, tr.x, tr.y, tr.z);
+      Mat4.rotateY(mCab, mCab, tr.yaw);
+      Mat4.rotateX(mCab, mCab, tr.pitch);
+
+      // Steerable front wheels (Left +X, Right -X at z=+5.30 matching extended wheelbase, y=0.54)
+      const mFrontL = Mat4.create();
+      Mat4.copy(mFrontL, mCab);
+      Mat4.translate(mFrontL, mFrontL, 1.06, 0.54, 5.30);
+      Mat4.rotateY(mFrontL, mFrontL, tr.steerAngle);
+      Mat4.rotateX(mFrontL, mFrontL, tr.wheelSpin);
+
+      const mFrontR = Mat4.create();
+      Mat4.copy(mFrontR, mCab);
+      Mat4.translate(mFrontR, mFrontR, -1.06, 0.54, 5.30);
+      Mat4.rotateY(mFrontR, mFrontR, tr.steerAngle);
+      Mat4.rotateX(mFrontR, mFrontR, tr.wheelSpin);
+
+      // Tractor tandem drive axles (z=+0.58 and z=-0.78, y=0.54)
+      const mDrive1 = Mat4.create();
+      Mat4.copy(mDrive1, mCab);
+      Mat4.translate(mDrive1, mDrive1, 0, 0.54, 0.58);
+      Mat4.rotateX(mDrive1, mDrive1, tr.wheelSpin);
+
+      const mDrive2 = Mat4.create();
+      Mat4.copy(mDrive2, mCab);
+      Mat4.translate(mDrive2, mDrive2, 0, 0.54, -0.78);
+      Mat4.rotateX(mDrive2, mDrive2, tr.wheelSpin);
+
+      // Articulated 42-ft Hopper Trailer pivoting around 5th-wheel kingpin!
+      const mTrailer = Mat4.create();
+      Mat4.translate(mTrailer, mTrailer, tr.x, tr.y, tr.z);
+      Mat4.rotateY(mTrailer, mTrailer, tr.trailerYaw);
+      Mat4.rotateX(mTrailer, mTrailer, tr.trailerPitch);
+
+      // Trailer rear tandem axles (z=-8.55 and z=-9.90, y=0.54)
+      const mTrlAxle1 = Mat4.create();
+      Mat4.copy(mTrlAxle1, mTrailer);
+      Mat4.translate(mTrlAxle1, mTrlAxle1, 0, 0.54, -8.55);
+      Mat4.rotateX(mTrlAxle1, mTrlAxle1, tr.wheelSpin);
+
+      const mTrlAxle2 = Mat4.create();
+      Mat4.copy(mTrlAxle2, mTrailer);
+      Mat4.translate(mTrlAxle2, mTrlAxle2, 0, 0.54, -9.90);
+      Mat4.rotateX(mTrlAxle2, mTrlAxle2, tr.wheelSpin);
+
+      return { mCab, mFrontL, mFrontR, mDrive1, mDrive2, mTrailer, mTrlAxle1, mTrlAxle2 };
+    }
+
     computeNormalMat3(m) {
       // For rigid/uniform-ish transform matrices, upper-left 3x3 inverse-transpose
       const a00 = m[0], a01 = m[1], a02 = m[2];
@@ -1529,6 +2129,7 @@
 
       const combineMats = this.buildCombineMatrices();
       const cartMats = this.buildCartMatrices();
+      const truckMats = this.buildTruckMatrices();
       const identity = Mat4.create();
 
       // ---- PASS 1: DIRECTIONAL SHADOW MAP (2048x2048 centered around combine + nearby farmstead!) ----
@@ -1592,6 +2193,8 @@
       drawShadow(this.combineMeshes.rearWheel, combineMats.mRearR, false);
       drawShadow(this.combineMeshes.unloadingAuger, combineMats.mAuger, false);
       drawShadow(this.cartMeshes.body, cartMats.mCart, false);
+      drawShadow(this.truckMeshes.cab, truckMats.mCab, false);
+      drawShadow(this.truckMeshes.trailer, truckMats.mTrailer, false);
       drawShadow(this.worldProps, identity, false);
       drawShadow(this.forest.wood, identity, false);
       drawShadow(this.forest.broadleaf, identity, true, this.textures.broadleaf);
@@ -1758,6 +2361,17 @@
       if (cartMats.fillFrac > 0.02) {
         drawSolid(this.cartMeshes.grain, cartMats.mCartGrain, 0.0, 0.0, 1.0, this.cart.y);
       }
+
+      // Articulated American Semi Grain Truck + 42-ft Aluminum Hopper Trailer!
+      const truckLightBoost = (this.truck.lightsOn || this.workLights) ? 2.1 : 0.25;
+      drawSolid(this.truckMeshes.cab, truckMats.mCab, 0.14, truckLightBoost, 1.0, this.truck.y);
+      drawSolid(this.truckMeshes.frontWheel, truckMats.mFrontL, 0.18, 0.0, 1.0, this.truck.y);
+      drawSolid(this.truckMeshes.frontWheel, truckMats.mFrontR, 0.18, 0.0, 1.0, this.truck.y);
+      drawSolid(this.truckMeshes.dualAxle, truckMats.mDrive1, 0.18, 0.0, 1.0, this.truck.y);
+      drawSolid(this.truckMeshes.dualAxle, truckMats.mDrive2, 0.18, 0.0, 1.0, this.truck.y);
+      drawSolid(this.truckMeshes.trailer, truckMats.mTrailer, 0.14, truckLightBoost, 1.0, this.truck.y);
+      drawSolid(this.truckMeshes.dualAxle, truckMats.mTrlAxle1, 0.18, 0.0, 1.0, this.truck.y);
+      drawSolid(this.truckMeshes.dualAxle, truckMats.mTrlAxle2, 0.18, 0.0, 1.0, this.truck.y);
 
       // Hero Combine Harvester!
       const ledBoost = this.workLights ? 1.8 : 0.35;
@@ -2005,6 +2619,25 @@
           this.update(dt || 0.0167);
           this.render();
         },
+        setHarvestPercent: (pct) => {
+          this.startGame();
+          this.field.harvestToPercent(pct);
+          this.harvestElapsed = 246; // realistic 4:06 harvest elapsed time
+          this.updateHUD();
+          this.render();
+          return this.field.getHarvestPercent();
+        },
+        triggerCashOut: () => {
+          this.triggerCashOut();
+          this.render();
+        },
+        stepCashOut: (steps, dt) => {
+          for (let i = 0; i < steps; i++) {
+            this.update(dt || 0.033);
+          }
+          this.render();
+          return window.FarmTimeDebug.getStats();
+        },
         getStats: () => ({
           combine: {
             x: +this.combine.x.toFixed(2),
@@ -2021,6 +2654,18 @@
             z: +this.cart.z.toFixed(2),
             called: this.cart.called,
             fillBu: +this.cart.fillBushels.toFixed(1),
+          },
+          truck: {
+            x: +this.truck.x.toFixed(2),
+            z: +this.truck.z.toFixed(2),
+            yaw: +this.truck.yaw.toFixed(3),
+            trailerYaw: +this.truck.trailerYaw.toFixed(3),
+            speed: +this.truck.speed.toFixed(2),
+          },
+          cashout: {
+            active: this.cashout.active,
+            timer: +this.cashout.timer.toFixed(2),
+            summaryShown: this.cashout.summaryShown,
           },
           harvestPct: +this.field.getHarvestPercent().toFixed(2),
           particles: this.particles.length,

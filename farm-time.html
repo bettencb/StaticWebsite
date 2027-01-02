@@ -49,6 +49,12 @@ permalink: /farm-time/
     <div id="hud-alert"></div>
     <div id="hud-toast"></div>
 
+    <!-- Cash Out Harvest CTA (appears smoothly once >= 90% of the field is harvested!) -->
+    <button id="cashout-btn" type="button" aria-label="Haul Harvest to Elevator">
+      <span class="cashout-badge">HARVEST READY</span>
+      <span class="cashout-main">Haul to Elevator &nbsp;&middot;&nbsp; <span id="cashout-pct">90.0%</span> &nbsp;&rarr;</span>
+    </button>
+
     <div class="hud-toolbar">
       <button id="btn-cam" class="hud-btn hud-desktop-only" type="button" title="Cycle Camera [C]">Cam</button>
       <button id="btn-header" class="hud-btn hud-desktop-only" type="button" title="Raise/Lower Header [Space]">Header</button>
@@ -130,7 +136,7 @@ permalink: /farm-time/
         </button>
         <button id="tc-btn-auger" class="ft-tc-btn ft-tc-sub" type="button" aria-label="Toggle Unloading Auger">
           <span class="ft-tc-lbl">AUGER</span>
-          <span id="tc-auger-val" class="ft-tc-val">In</span>
+          <span id="tc-auger-val" class="ft-tc-val">Folded</span>
         </button>
         <button id="tc-btn-header" class="ft-tc-btn ft-tc-primary active" type="button" aria-label="Raise or Lower Header">
           <span class="ft-tc-lbl">HEADER</span>
@@ -170,6 +176,70 @@ permalink: /farm-time/
       </div>
       <div class="help-footer">
         <button id="help-close" class="hud-btn" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cinematic Letterbox Bars & Skip Button during Convoy Departure -->
+  <div id="exit-cinema-ui">
+    <div class="cinema-bar cinema-bar-top"></div>
+    <div class="cinema-bar cinema-bar-bottom"></div>
+    <div id="cinema-caption" class="cinema-caption">Wrapping Up Harvest...</div>
+    <button id="btn-skip-exit" class="hud-btn" type="button">Skip to Summary &rarr;</button>
+  </div>
+
+  <!-- Authentic Grain Elevator Settlement Statement & Payout Summary -->
+  <div id="settlement-overlay" role="dialog" aria-modal="true" aria-labelledby="settle-title">
+    <div class="settle-card">
+      <div class="settle-header">
+        <div>
+          <div class="settle-coop">PRAIRIE VALLEY GRAIN CO-OP</div>
+          <h2 id="settle-title" class="settle-title">Grain Settlement Statement</h2>
+        </div>
+        <div class="settle-stamp">SETTLED<br><span>PAID</span></div>
+      </div>
+
+      <div class="settle-meta">
+        <div><span class="sm-lbl">Ticket #</span><strong id="settle-ticket">PV-27041</strong></div>
+        <div><span class="sm-lbl">Commodity</span><strong id="settle-grade">US #1 Hard Red Winter Wheat</strong></div>
+        <div><span class="sm-lbl">Coverage</span><strong id="settle-coverage">94.2% (4.24 ac)</strong></div>
+        <div><span class="sm-lbl">Time in Field</span><strong id="settle-time">03:45</strong></div>
+      </div>
+
+      <div class="settle-columns">
+        <div class="settle-section">
+          <div class="settle-sec-title">Scale &amp; Grading</div>
+          <div class="settle-row"><span>Gross Harvested</span><strong id="settle-gross-bu">0 bu</strong></div>
+          <div class="settle-row"><span>Scale Net Weight</span><strong id="settle-net-lbs">0 lbs</strong></div>
+          <div class="settle-row"><span>Test Wt / Moisture</span><strong id="settle-tw-moist">61.2 lb/bu &middot; 13.1%</strong></div>
+          <div class="settle-row"><span>Avg Yield (0.4% Dock)</span><strong id="settle-yield">84.0 bu/ac</strong></div>
+          <div class="settle-row settle-row-sub"><span>Net Payable Bushels</span><strong id="settle-pay-bu">0.0 bu</strong></div>
+        </div>
+
+        <div class="settle-section">
+          <div class="settle-sec-title">Financial Settlement</div>
+          <div class="settle-row"><span>Cash Bid (<span id="settle-bid">$6.45/bu</span>)</span><strong id="settle-gross-val">$0.00</strong></div>
+          <div class="settle-row"><span>Quality Premium</span><strong id="settle-premium" class="val-pos">+$0.00</strong></div>
+          <div class="settle-row"><span>Handling &amp; Check-Off</span><strong id="settle-fees" class="val-neg">-$0.00</strong></div>
+          <div class="settle-row"><span>Clean-Sweep Bonus <small id="settle-bonus-note">(98%+)</small></span><strong id="settle-bonus" class="val-muted">$0.00</strong></div>
+          <div class="settle-row settle-row-sub"><span>Net Realized Price</span><strong id="settle-net-price">$6.55/bu</strong></div>
+        </div>
+      </div>
+
+      <div class="settle-total-bar">
+        <div>
+          <div class="settle-total-lbl">NET CHECK ISSUED</div>
+          <div class="settle-total-sub">Direct Deposit &middot; Settled at Elevator Scale</div>
+        </div>
+        <div id="settle-net-pay" class="settle-total-val">$0.00</div>
+      </div>
+
+      <div class="settle-actions">
+        <button id="btn-settle-stay" class="hud-btn settle-btn-sec" type="button">Watch Convoy</button>
+        <div class="settle-actions-right">
+          <button id="btn-settle-again" class="hud-btn settle-btn-sec" type="button">Harvest Again</button>
+          <button id="btn-settle-next" class="settle-btn-primary" type="button">Plant Next Crop</button>
+        </div>
       </div>
     </div>
   </div>
