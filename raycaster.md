@@ -98,6 +98,8 @@ title: Secure Vault Breaker 3D
 <script src="{% include asset-url.html path='/assets/js/game-help.js' %}"></script>
 <script src="{% include asset-url.html path='/assets/js/terminal-registry.js' %}"></script>
 <script src="{% include asset-url.html path='/assets/js/game-map.js' %}"></script>
+<script src="{% include asset-url.html path='/assets/js/game-textures.js' %}"></script>
+<script src="{% include asset-url.html path='/assets/js/game-raycast-view.js' %}"></script>
 <script src="{% include asset-url.html path='/assets/js/game-start-screen.js' %}"></script>
 <script src="{% include asset-url.html path='/assets/js/game-touch-controls.js' %}"></script>
 <script src="{% include asset-url.html path='/assets/js/game-codebreaker.js' %}"></script>
@@ -114,7 +116,7 @@ title: Secure Vault Breaker 3D
      */
   
     const canvas = document.getElementById('game-canvas');
-    const ctx = canvas.getContext('2d', { alpha: false });
+    const view = RaycastView.create(canvas);
   
     const TILE = GameMap.TILE;
     const minimapCanvas = document.getElementById('minimap');
@@ -133,9 +135,6 @@ title: Secure Vault Breaker 3D
     let wallScale = DESKTOP_VIEW.height;
     canvas.width = screenWidth;
     canvas.height = screenHeight;
-  
-    const TEX_WIDTH = 64;
-    const TEX_HEIGHT = 64;
   
     // START (start screen showing), EXPLORING, TERMINAL, PAUSED or VICTORY
     let gameState = 'START';
@@ -165,46 +164,6 @@ title: Secure Vault Breaker 3D
         ArrowLeft: false, ArrowRight: false,
         Space: false, Shift: false
     };
-  
-    const textures = {
-        wall: document.createElement('canvas'),
-        terminalActive: document.createElement('canvas'),
-        terminalHacked: document.createElement('canvas')
-    };
-  
-    /**
-     * Procedurally generates the three canvas-based textures used by the renderer:
-     * a brick-pattern wall, a green "TERMINAL" tile for unhacked terminals, and a
-     * red "HACKED" tile for already-compromised terminals.
-     */
-    function generateTextures() {
-        textures.wall.width = TEX_WIDTH; textures.wall.height = TEX_HEIGHT;
-        let wCtx = textures.wall.getContext('2d');
-        wCtx.fillStyle = '#555'; wCtx.fillRect(0,0,TEX_WIDTH,TEX_HEIGHT);
-        wCtx.strokeStyle = '#333'; wCtx.lineWidth = 2;
-        for(let i=0; i<TEX_WIDTH; i+=16) {
-            wCtx.strokeRect(0, i, TEX_WIDTH, 16);
-            wCtx.strokeRect(i + (i%32===0?0:8), i, 16, 16);
-        }
-  
-        textures.terminalActive.width = TEX_WIDTH; textures.terminalActive.height = TEX_HEIGHT;
-        let taCtx = textures.terminalActive.getContext('2d');
-        taCtx.fillStyle = '#113311'; taCtx.fillRect(0,0,TEX_WIDTH,TEX_HEIGHT);
-        taCtx.fillStyle = '#33ff33';
-        taCtx.font = "12px monospace";
-        taCtx.textAlign = "center";
-        taCtx.fillText("TERMINAL", TEX_WIDTH/2, TEX_HEIGHT/2);
-        taCtx.strokeStyle = '#33ff33'; taCtx.strokeRect(2,2,TEX_WIDTH-4, TEX_HEIGHT-4);
-  
-        textures.terminalHacked.width = TEX_WIDTH; textures.terminalHacked.height = TEX_HEIGHT;
-        let thCtx = textures.terminalHacked.getContext('2d');
-        thCtx.fillStyle = '#331111'; thCtx.fillRect(0,0,TEX_WIDTH,TEX_HEIGHT);
-        thCtx.fillStyle = '#ff3333';
-        thCtx.font = "14px monospace";
-        thCtx.textAlign = "center";
-        thCtx.fillText("HACKED", TEX_WIDTH/2, TEX_HEIGHT/2);
-        thCtx.strokeStyle = '#ff3333'; thCtx.strokeRect(2,2,TEX_WIDTH-4, TEX_HEIGHT-4);
-    }
   
     /**
      * Builds the 20x20 world map from scratch with the shared GameMap. The outer
@@ -505,6 +464,7 @@ title: Secure Vault Breaker 3D
     function gameLoop(timestamp) {
         let frameTime = (timestamp - lastTime) / 1000.0;
         if (isNaN(frameTime)) frameTime = 0.016;
+        frameTime = Math.min(frameTime, 0.1); // a stalled tab must not become one huge step
         lastTime = timestamp;
   
         if (timerStarted && !gameFinished && gameState !== 'PAUSED') {
@@ -517,10 +477,40 @@ title: Secure Vault Breaker 3D
         requestAnimationFrame(gameLoop);
     }
   
+    // The player is a circle, so nobody can press flat against (or into) a wall.
+    const PLAYER_RADIUS = 0.4;
+    // Neighbouring cells as offsets. Sides come before corners, so that sliding along a flat
+    // wall never catches on the seam between two blocks.
+    const NEIGHBOURS = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+
+    /**
+     * Pushes the player out of any wall their body overlaps. Walking is corrected at once;
+     * a wall built right beside the player eases them away over a few frames.
+     * @param {number} maxPush - Largest correction per wall, in map units.
+     */
+    function keepClearOfWalls(maxPush) {
+        const cellX = Math.floor(player.x);
+        const cellY = Math.floor(player.y);
+        NEIGHBOURS.forEach(function([offsetX, offsetY]) {
+            const x = cellX + offsetX;
+            const y = cellY + offsetY;
+            if (worldMap.isFloor(x, y)) return;
+            // From the nearest point of the block to the player.
+            const awayX = player.x - Math.max(x, Math.min(player.x, x + 1));
+            const awayY = player.y - Math.max(y, Math.min(player.y, y + 1));
+            const distance = Math.hypot(awayX, awayY);
+            if (distance >= PLAYER_RADIUS) return;
+            const push = Math.min(PLAYER_RADIUS - distance, maxPush);
+            player.x += (distance > 0 ? awayX / distance : -offsetX) * push;
+            player.y += (distance > 0 ? awayY / distance : -offsetY) * push;
+        });
+    }
+
     /**
      * Updates the player's position and facing direction based on currently held
      * arrow keys. Movement is frame-rate independent via frameTime. Collision
-     * detection is done per axis so the player can slide along walls.
+     * detection is done per axis so the player can slide along walls, then the
+     * player's radius is kept clear of every neighbouring wall.
      * Rotation is applied via 2D rotation matrix to both the direction vector
      * and the camera plane vector.
      * @param {number} frameTime - Seconds elapsed since the last frame.
@@ -539,6 +529,7 @@ title: Secure Vault Breaker 3D
             if(worldMap.isFloor(Math.floor(player.x - player.dirX * moveStep), Math.floor(player.y))) player.x -= player.dirX * moveStep;
             if(worldMap.isFloor(Math.floor(player.x), Math.floor(player.y - player.dirY * moveStep))) player.y -= player.dirY * moveStep;
         }
+        keepClearOfWalls(moveStep);
         if (keys.ArrowRight) {
             let oldDirX = player.dirX;
             player.dirX = player.dirX * Math.cos(-rotStep) - player.dirY * Math.sin(-rotStep);
@@ -557,88 +548,39 @@ title: Secure Vault Breaker 3D
         }
     }
   
+    // As in Wolfenstein 3D, the camera sits a little behind the player, so a wall right in
+    // front still shows most of a tile instead of a few giant texels. This must stay below
+    // PLAYER_RADIUS, which keeps the camera from ever ending up inside a wall.
+    const CAMERA_SETBACK = 0.35;
+
     /**
-     * Renders one complete frame to the game canvas using the DDA raycasting algorithm.
-     * For each vertical screen column a ray is cast from the player's position;
-     * the first wall hit determines the wall slice height and which texture column
-     * to sample. Side walls (Y-axis hits) receive an extra darkness overlay for
-     * depth cues. Also shows/hides the interaction prompt when a terminal is faced,
-     * then calls drawMinimap().
+     * Renders one complete frame: the ray cast view of the world (game-raycast-view.js),
+     * then the interaction prompt when a terminal is faced, then the minimap.
      */
     function renderFrame() {
-        ctx.fillStyle = '#222';
-        ctx.fillRect(0, 0, screenWidth, screenHeight / 2);
-        ctx.fillStyle = '#1a1a1a';
-        ctx.fillRect(0, screenHeight / 2, screenWidth, screenHeight / 2);
-  
-        for(let x = 0; x < screenWidth; x++) {
-            let cameraX = 2 * x / screenWidth - 1;
-            let rayDirX = player.dirX + player.planeX * cameraX;
-            let rayDirY = player.dirY + player.planeY * cameraX;
-  
-            let mapX = Math.floor(player.x);
-            let mapY = Math.floor(player.y);
-  
-            let sideDistX, sideDistY;
-            let deltaDistX = (rayDirX === 0) ? 1e30 : Math.abs(1 / rayDirX);
-            let deltaDistY = (rayDirY === 0) ? 1e30 : Math.abs(1 / rayDirY);
-            let perpWallDist;
-            let stepX, stepY;
-            let hit = 0;
-            let side;
-  
-            if (rayDirX < 0) { stepX = -1; sideDistX = (player.x - mapX) * deltaDistX; }
-            else              { stepX = 1;  sideDistX = (mapX + 1.0 - player.x) * deltaDistX; }
-            if (rayDirY < 0) { stepY = -1; sideDistY = (player.y - mapY) * deltaDistY; }
-            else              { stepY = 1;  sideDistY = (mapY + 1.0 - player.y) * deltaDistY; }
-  
-            while (hit === 0) {
-                if (sideDistX < sideDistY) { sideDistX += deltaDistX; mapX += stepX; side = 0; }
-                else                       { sideDistY += deltaDistY; mapY += stepY; side = 1; }
-                const tileHit = worldMap.get(mapX, mapY);
-                if (tileHit > TILE.FLOOR) hit = tileHit;
+        view.render({
+            map: worldMap,
+            camera: {
+                x: player.x - player.dirX * CAMERA_SETBACK,
+                y: player.y - player.dirY * CAMERA_SETBACK,
+                dirX: player.dirX, dirY: player.dirY,
+                planeX: player.planeX, planeY: player.planeY
+            },
+            wallScale: wallScale,
+            time: performance.now(),
+            isHacked: function(x, y) {
+                const term = terminals[x + ',' + y];
+                return !!term && term.hacked;
             }
-  
-            if (side === 0) perpWallDist = (sideDistX - deltaDistX);
-            else            perpWallDist = (sideDistY - deltaDistY);
-  
-            let lineHeight = Math.floor(wallScale / perpWallDist);
-            let drawStart = -lineHeight / 2 + screenHeight / 2;
-            if(drawStart < 0) drawStart = 0;
-            let drawEnd = lineHeight / 2 + screenHeight / 2;
-            if(drawEnd >= screenHeight) drawEnd = screenHeight - 1;
-  
-            let texCanvas;
-            if (hit === TILE.WALL) {
-                texCanvas = textures.wall;
-            } else if (hit === TILE.TERMINAL) {
-                let term = terminals[mapX + ',' + mapY];
-                texCanvas = (term && term.hacked) ? textures.terminalHacked : textures.terminalActive;
-            }
-  
-            let wallX;
-            if (side === 0) wallX = player.y + perpWallDist * rayDirY;
-            else            wallX = player.x + perpWallDist * rayDirX;
-            wallX -= Math.floor(wallX);
-  
-            let texX = Math.floor(wallX * TEX_WIDTH);
-            if(side === 0 && rayDirX > 0) texX = TEX_WIDTH - texX - 1;
-            if(side === 1 && rayDirY < 0) texX = TEX_WIDTH - texX - 1;
-  
-            ctx.drawImage(texCanvas, texX, 0, 1, TEX_HEIGHT, x, drawStart, 1, lineHeight);
-  
-            let shadow = (side === 1) ? 0.3 : 0.0;
-            shadow += Math.min(perpWallDist * 0.1, 0.8);
-            if (shadow > 0) {
-                ctx.fillStyle = 'rgba(0, 0, 0, ' + shadow + ')';
-                ctx.fillRect(x, drawStart, 1, lineHeight);
-            }
-        }
-  
+        });
+
         if (gameState === 'EXPLORING') {
             let target = getFacedBlock();
             let prompt = document.getElementById('interaction-prompt');
-            if (worldMap.get(target.x, target.y) === TILE.TERMINAL) {
+            const facingTerminal = worldMap.get(target.x, target.y) === TILE.TERMINAL;
+            // The prompt says what is targeted, so the crosshair gets out of the screen's way.
+            document.getElementById('crosshair').style.visibility = facingTerminal ? 'hidden' : 'visible';
+            if (facingTerminal) {
                 let term = terminals[target.x + ',' + target.y];
                 if (term.hacked) {
                     prompt.innerText = "TERMINAL HACKED";
@@ -769,7 +711,6 @@ title: Secure Vault Breaker 3D
     window.addEventListener('resize', applyViewport);
     TouchControls.onModeChange(applyViewport);
   
-    generateTextures();
     initMap();
     showStartScreen();
     requestAnimationFrame(gameLoop);

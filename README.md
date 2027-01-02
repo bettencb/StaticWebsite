@@ -67,6 +67,12 @@ Hack every terminal on the map to win. Your total time is recorded — try to be
 - Open the browser DevTools console and type `help()` for the same info.
 - Use `Space` and `Shift` to reshape the maze to your advantage.
 
+## The 3D View
+
+The world is drawn by a classic grid ray caster, written pixel by pixel into the canvas: `assets/js/game-raycast-view.js` casts the walls, floor and ceiling, and `assets/js/game-textures.js` paints the pixel art for them in code. Both files are documented at the top.
+
+Two settings in `raycaster.md` keep close-up views readable: the player is a circle of radius `PLAYER_RADIUS`, so nobody can press flat against a wall, and the camera sits `CAMERA_SETBACK` behind them, as in Wolfenstein 3D. Keep the setback below the radius so the camera never ends up inside a wall.
+
 ## Shared Map System
 
 Every game that runs on a tile map — the raycaster world and its minimap, the Data Extraction board, and the Siege of the Spire battlefield — builds and draws its map through one shared module, `assets/js/game-map.js`, so all maps look the same. The palette is a single table at the top of that file; change a colour there and every map follows.
